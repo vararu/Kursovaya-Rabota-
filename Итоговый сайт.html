@@ -1,0 +1,2436 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ЛР8 — Мониторинг нефтепровода (F0–F11) + UI-метрики, сценарии T1–T5 и анкеты SEQ/SUS/NPS/CES</title>
+<style>
+  :root {
+    --dur-fast: 150ms;
+    --dur-base: 250ms;
+    --dur-slow: 400ms;
+    --primary: #2563eb;
+    --primary-dark: #1e40af;
+    --bg: #f8fafc;
+    --text: #1e293b;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 24px; }
+  button, a, input, select, textarea, .touch-card { touch-action: manipulation; }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 0 16px 32px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; }
+
+  .topbar { grid-column: 1 / -1; background: #1e293b; color: #cbd5e1; border-radius: 12px; padding: 10px 16px; display: flex; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; position: sticky; top: 8px; z-index: 800; box-shadow: 0 6px 20px rgba(15,23,42,.22); }
+  .topbar .task-strip { flex: 1 1 200px; background: #0f172a; border-radius: 8px; padding: 6px 12px; color: #f8fafc; font-weight: 600; min-height: 36px; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+  .topbar .task-strip .task-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .seq-badge { flex-shrink: 0; background: #2563eb; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; display: none; }
+  .topbar .seq-badge.visible { display: inline-block; }
+
+  .timer-box { display: flex; align-items: center; gap: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 4px 12px; flex-shrink: 0; transition: border-color var(--dur-fast), box-shadow var(--dur-fast), background var(--dur-fast); }
+  .timer-box.running { border-color: #10b981; box-shadow: 0 0 0 2px rgba(16,185,129,.22); }
+  .timer-box.reset-flash { background: #1e3a8a; border-color: #60a5fa; }
+  .timer-main { display: flex; flex-direction: column; line-height: 1.15; }
+  .timer-label { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: #94a3b8; font-weight: 700; }
+  .timer-value { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 18px; font-weight: 800; color: #34d399; letter-spacing: .03em; }
+  .timer-box:not(.running) .timer-value { color: #cbd5e1; }
+  .timer-sub { border-left: 1px solid #334155; padding-left: 10px; display: flex; flex-direction: column; line-height: 1.2; font-size: 11px; color: #94a3b8; }
+  .timer-sub strong { color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  .tester-inline { display: flex; align-items: center; gap: 6px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 2px 8px; height: 34px; }
+  .tester-inline span { font-size: 11px; color: #94a3b8; font-weight: 600; }
+  .tester-inline input { width: 58px; height: 24px; border: none; background: transparent; color: #f8fafc; font-weight: 700; font-size: 12px; padding: 0 4px; outline: none; }
+
+  .topbar button { height: 34px; padding: 0 10px; border: 1px solid #475569; border-radius: 8px; background: #334155; color: #f8fafc; font: 600 12px/16px system-ui, -apple-system, sans-serif; cursor: pointer; white-space: nowrap; transition: background var(--dur-fast), transform var(--dur-fast); }
+  .topbar button:hover { background: #475569; }
+  .topbar button.lr8-btn { background: #7c3aed; border-color: #6d28d9; color: #fff; font-weight: 700; }
+  .topbar button.lr8-btn:hover { background: #6d28d9; }
+  .topbar button.longtask-btn { background: #d97706; border-color: #b45309; color: #fff; font-weight: 700; }
+  .topbar button.longtask-btn:hover { background: #b45309; }
+  .topbar button.primary-run { background: #10b981; border-color: #059669; color: #fff; font-weight: 700; }
+  .topbar button.primary-run:hover { background: #059669; }
+  .topbar button.stop-run { background: #ef4444; border-color: #dc2626; color: #fff; display: none; }
+  .topbar button.stop-run.visible { display: inline-flex; align-items: center; }
+  .topbar button.skip-run { background: #f59e0b; border-color: #d97706; color: #fff; display: none; }
+  .topbar button.skip-run.visible { display: inline-flex; align-items: center; }
+  .topbar button.stats-btn { background: #2563eb; border-color: #1d4ed8; color: #fff; }
+  .topbar button.survey-btn { background: #0d9488; border-color: #0f766e; color: #fff; }
+
+  .seq-progress-bar { grid-column: 1 / -1; background: #fff; border-radius: 12px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-left: 4px solid #10b981; }
+  .seq-progress-bar.visible { display: flex; }
+  .seq-steps { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .seq-step { padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; }
+  .seq-step.active { background: #dbeafe; color: #1d4ed8; border-color: #3b82f6; }
+  .seq-step.done { background: #d1fae5; color: #065f46; border-color: #10b981; }
+  .seq-step.skipped { background: #fef3c7; color: #92400e; border-color: #f59e0b; }
+  .seq-goal-inline { font-size: 13px; color: #1e293b; font-weight: 600; flex: 1 1 320px; }
+
+  header.app-header { grid-column: 1 / -1; background: #2563eb; color: #fff; padding: 24px; border-radius: 12px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+  header.app-header h1 { font-size: 24px; line-height: 32px; flex: 1 1 320px; }
+  .role-switch { display: flex; gap: 8px; flex-wrap: wrap; }
+  .role-switch button { height: 40px; padding: 0 16px; border: 1px solid rgba(255,255,255,.4); border-radius: 8px; background: rgba(255,255,255,.12); color: #fff; font: 600 13px/16px system-ui, -apple-system, sans-serif; cursor: pointer; transition: background var(--dur-fast), color var(--dur-fast); }
+  .role-switch button.active { background: #fff; color: #1e40af; border-color: #fff; }
+
+  nav.main-nav { grid-column: 1 / -1; }
+  nav.main-nav ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; background: #1e40af; padding: 8px; border-radius: 12px; }
+  nav.main-nav a { display: inline-block; padding: 8px 12px; color: #fff; text-decoration: none; font-weight: 500; font-size: 13px; border-radius: 8px; transition: background var(--dur-fast), color var(--dur-fast); }
+  nav.main-nav a:hover { background: rgba(255,255,255,.15); }
+  nav.main-nav a.active { background: #fff; color: #1e40af; }
+  nav.main-nav a.disabled { opacity: .45; cursor: not-allowed; }
+
+  .screen { display: none; grid-column: 1 / -1; }
+  .screen.active { display: block; }
+  .card { background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.1); margin-bottom: 24px; }
+  .card h2 { font-size: 20px; line-height: 32px; margin-bottom: 12px; }
+  .muted { color: #64748b; font-size: 13px; }
+  .hero { background: linear-gradient(135deg, #2563eb, #1e40af); color: #fff; padding: 24px 32px; border-radius: 12px; margin-bottom: 24px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; align-items: center; }
+  .hero h2 { font-size: 24px; margin-bottom: 8px; }
+  .hero-media { background: #0f172a; border-radius: 10px; padding: 10px; border: 1px solid rgba(255,255,255,.25); }
+  .hero-media img { width: 100%; height: 148px; object-fit: cover; border-radius: 6px; display: block; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 20px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; text-decoration: none; gap: 6px; transition: background var(--dur-fast), transform var(--dur-fast), box-shadow var(--dur-base); }
+  .btn:hover { background: #1d4ed8; transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn.success { background: #10b981; }
+  .btn.success:hover { background: #059669; }
+  .btn.warn { background: #f59e0b; color: #0f172a; }
+  .btn.danger { background: #ef4444; }
+  .btn.secondary { background: #e2e8f0; color: #1e293b; }
+  .btn.secondary:hover { background: #cbd5e1; }
+  .btn.purple { background: #7c3aed; }
+  .btn.purple:hover { background: #6d28d9; }
+  .btn.small { height: 32px; padding: 0 12px; font-size: 12px; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; margin-bottom: 24px; }
+  .kpi { background: #fff; border-radius: 12px; padding: 16px 20px; box-shadow: 0 1px 3px rgba(0,0,0,.1); border-top: 4px solid #2563eb; transition: transform var(--dur-base), box-shadow var(--dur-base); cursor: pointer; }
+  .kpi:hover { transform: translateY(-3px); box-shadow: 0 10px 20px rgba(15,23,42,.12); }
+  .kpi.alarm { border-top-color: #ef4444; transition-duration: var(--dur-slow); }
+  .kpi.warn { border-top-color: #f59e0b; }
+  .kpi .num { font-size: 28px; font-weight: 800; margin: 4px 0; }
+  .kpi .label { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: .04em; }
+
+  .polygon-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .scroll-arena { height: 220px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; background: #f8fafc; }
+  .sensor-item { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; transition: background var(--dur-fast), border-color var(--dur-fast); }
+  .sensor-item:hover { background: #eff6ff; border-color: #93c5fd; }
+
+  .gesture-arena { height: 220px; border: 2px dashed #94a3b8; border-radius: 10px; background: #f1f5f9; position: relative; overflow: hidden; padding: 12px; touch-action: none; user-select: none; }
+  .drag-puck { width: 150px; height: 64px; background: #2563eb; color: #fff; border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 700; position: absolute; left: 20px; top: 56px; cursor: grab; box-shadow: 0 6px 14px rgba(37,99,235,.3); transition: box-shadow var(--dur-fast), background var(--dur-fast); display: flex; flex-direction: column; justify-content: center; }
+  .drag-puck:active { cursor: grabbing; background: #1d4ed8; }
+  .gesture-stats { position: absolute; bottom: 8px; left: 12px; right: 12px; font-size: 12px; color: #334155; display: flex; justify-content: space-between; background: rgba(255,255,255,.85); padding: 4px 8px; border-radius: 6px; }
+
+  table.data { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; }
+  table.data th, table.data td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+  table.data th { background: #f1f5f9; font-weight: 700; font-size: 12px; text-transform: uppercase; color: #475569; }
+  table.data tr.clickable { cursor: pointer; transition: background var(--dur-fast); }
+  table.data tr.clickable:hover { background: #f8fafc; }
+
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .pill.ok { background: #d1fae5; color: #065f46; }
+  .pill.warn { background: #fef3c7; color: #92400e; }
+  .pill.alarm { background: #fee2e2; color: #991b1b; }
+
+  .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
+  .form-grid .full { grid-column: 1 / -1; }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #334155; }
+  label.field .req { color: #dc2626; }
+  input[type="text"], input[type="number"], input[type="date"], input[type="password"], select, textarea { height: 40px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: 14px/24px system-ui, -apple-system, sans-serif; background: #fff; color: #1e293b; transition: border-color var(--dur-fast); }
+  textarea { height: 96px; padding: 8px 12px; resize: vertical; }
+  input.invalid, select.invalid, textarea.invalid { border-color: #ef4444; background: #fef2f2; }
+  .actions-row { display: flex; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
+
+  .log-table { font-size: 12px; }
+  .log-table td, .log-table th { padding: 6px 8px; }
+
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.6); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+  .modal-backdrop.visible { display: flex; }
+  .modal { background: #fff; border-radius: 12px; max-width: 560px; width: 100%; padding: 24px; box-shadow: 0 20px 40px rgba(15,23,42,.35); max-height: 92vh; display: flex; flex-direction: column; }
+  .modal.wide { max-width: 1120px; }
+  .modal h3 { margin-bottom: 10px; font-size: 18px; }
+  .modal-body { color: #334155; font-size: 14px; margin-bottom: 16px; overflow: auto; }
+  .modal .actions-row { margin-top: 0; }
+
+  .scale-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  .scale-btn { min-width: 38px; height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #0f172a; font-weight: 700; font-size: 13px; cursor: pointer; transition: all var(--dur-fast); }
+  .scale-btn:hover { background: #e2e8f0; }
+  .scale-btn.selected { background: #2563eb; color: #fff; border-color: #1d4ed8; box-shadow: 0 2px 6px rgba(37,99,235,.35); }
+  .scale-labels { display: flex; justify-content: space-between; font-size: 12px; color: #64748b; margin-bottom: 8px; }
+  .sus-item { padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 8px; background: #f8fafc; }
+  .sus-item.twin-highlight { border-color: #93c5fd; background: #eff6ff; }
+  .sus-item .q { font-size: 13px; font-weight: 600; color: #1e293b; margin-bottom: 6px; }
+  .sus-item .opts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sus-opt { flex: 1 1 80px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; font-size: 11px; font-weight: 600; color: #334155; cursor: pointer; text-align: center; }
+  .sus-opt.selected { background: #2563eb; color: #fff; border-color: #1d4ed8; }
+
+  .test-panel { position: fixed; right: 16px; bottom: 60px; width: 370px; max-width: calc(100% - 32px); background: #090e1a; color: #e2e8f0; border-radius: 14px; padding: 18px; box-shadow: 0 14px 36px rgba(2,6,23,.55); border: 1px solid #1e293b; z-index: 900; font-size: 12px; }
+  .test-panel h4 { font-size: 14px; margin-bottom: 12px; color: #fff; display: flex; justify-content: space-between; align-items: center; }
+  .test-panel label { display: block; margin-bottom: 10px; color: #cbd5e1; font-size: 12px; font-weight: 500; }
+  .test-panel label.check-inline { display: flex; align-items: center; gap: 8px; cursor: pointer; margin: 10px 0 12px; color: #e2e8f0; font-size: 12px; }
+  .test-panel label.check-inline input { width: 14px; height: 14px; margin: 0; accent-color: #2563eb; }
+  .test-panel input[type="text"], .test-panel select { width: 100%; height: 36px; margin-top: 5px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; padding: 0 10px; font-size: 13px; }
+  .test-panel .row { display: flex; gap: 8px; }
+  .test-panel .row > * { flex: 1; }
+  .test-panel .task-box { background: #1e293b; border-radius: 8px; padding: 10px; margin-top: 8px; }
+  .test-panel .task-box .goal { color: #f8fafc; font-weight: 600; margin-top: 2px; }
+  .test-panel .status-line { margin-top: 8px; color: #fbbf24; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .test-panel .panel-timer { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; color: #34d399; font-weight: 800; }
+  .test-panel .btn { height: 36px; padding: 0 12px; font-size: 13px; }
+  .test-panel.hidden { display: none; }
+  .panel-toggle { position: fixed; right: 16px; bottom: 16px; z-index: 901; height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid #1e293b; background: #0f172a; color: #fff; font: 700 12px/16px system-ui, -apple-system, sans-serif; cursor: pointer; box-shadow: 0 8px 20px rgba(15,23,42,.4); }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 20px; border-radius: 8px; font-size: 13px; font-weight: 600; z-index: 1100; opacity: 0; pointer-events: none; transition: opacity var(--dur-base); max-width: 90vw; text-align: center; }
+  .toast.visible { opacity: 1; }
+
+  .login-wrap { grid-column: 1 / -1; max-width: 420px; margin: 24px auto; width: 100%; }
+  .login-card { background: #fff; border-radius: 12px; padding: 32px; box-shadow: 0 4px 16px rgba(15,23,42,.12); }
+  .login-card h2 { margin-bottom: 8px; }
+  .login-card .muted { margin-bottom: 24px; display: block; }
+  .login-error { color: #dc2626; font-size: 13px; margin-top: 8px; min-height: 18px; }
+
+  .metrics-summary, .stats-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .metric-chip, .stats-chip { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; }
+  .metric-chip .k, .stats-chip .k { font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700; }
+  .metric-chip .v, .stats-chip .v { font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 2px; }
+
+  @media (max-width: 900px) {
+    .form-grid, .kpi-grid, .polygon-grid, .hero { grid-template-columns: 1fr; }
+    .test-panel { width: calc(100% - 32px); }
+  }
+</style>
+</head>
+<body>
+
+<div class="container" style="padding-top:16px; padding-bottom: 0;">
+  <div class="topbar">
+    <div class="timer-box" id="globalTimerBox" title="Таймер сценария: автоматически сбрасывается при каждом новом сценарии">
+      <div class="timer-main">
+        <span class="timer-label" id="timerScenarioLabel">Таймер сценария</span>
+        <span class="timer-value" id="globalTimerValue">00:00.0</span>
+      </div>
+      <div class="timer-sub">
+        <span>Всего: <strong id="totalTimerValue">00:00.0</strong></span>
+        <span>GOMS: <strong id="gomsTargetValue">—</strong></span>
+      </div>
+    </div>
+
+    <div class="tester-inline" title="Код текущего испытуемого (записывается в журнал и анкеты)">
+      <span>Исп.:</span>
+      <input type="text" id="topTesterCode" value="И-01" maxlength="16">
+    </div>
+
+    <button type="button" class="primary-run" id="btnRunAllScenarios">▶ Все сценарии (T1–T5)</button>
+    <button type="button" class="skip-run" id="btnSkipScenario">⏭ Пропустить</button>
+    <button type="button" class="stop-run" id="btnStopSequence">⏹ Стоп</button>
+
+    <button type="button" class="survey-btn" id="btnOpenFinalSurvey">📝 SUS / NPS / CES</button>
+    <button type="button" class="lr8-btn" id="btnRunFullAudit">⚡ UI-метрики</button>
+    <button type="button" class="lr8-btn" id="btnOpenMetricsReport">📊 23 метрики</button>
+    <button type="button" class="longtask-btn" id="btnTriggerLongTask">⏱ Long Task</button>
+
+    <div class="task-strip" id="taskStrip">
+      <span class="seq-badge" id="seqBadge">1/5</span>
+      <span class="task-text" id="taskStripText">ЛР8 (F0–F11) + сценарии T1–T5 + анкеты SEQ, SUS, NPS, CES.</span>
+    </div>
+
+    <button type="button" id="btnTopReset">Сброс</button>
+    <button type="button" id="btnTopToggleRole">Роль</button>
+    <button type="button" class="stats-btn" id="btnTopOpenLog">Журнал</button>
+    <button type="button" class="stats-btn" id="btnTopOpenStats">Статистика</button>
+  </div>
+
+  <div class="seq-progress-bar" id="seqProgressBar">
+    <div class="seq-steps" id="seqSteps">
+      <span class="seq-step" data-step="T1">T1</span>
+      <span class="seq-step" data-step="T2">T2</span>
+      <span class="seq-step" data-step="T3">T3</span>
+      <span class="seq-step" data-step="T4">T4</span>
+      <span class="seq-step" data-step="T5">T5</span>
+    </div>
+    <div class="seq-goal-inline" id="seqGoalInline">—</div>
+  </div>
+</div>
+
+<div class="container" style="padding-top:24px;">
+
+  <!-- ================= F0: АВТОРИЗАЦИЯ ================= -->
+  <section class="screen active" id="screen-F0">
+    <div class="login-wrap">
+      <div class="login-card">
+        <h2>Вход в систему</h2>
+        <span class="muted">Мониторинг нефтепровода — ЛР8 (пароль: demo)</span>
+        <form id="loginForm" novalidate>
+          <div class="form-grid" style="grid-template-columns:1fr;">
+            <label class="field">Логин <span class="req">*</span>
+              <input type="text" id="loginUser" value="operator" autocomplete="username" required>
+            </label>
+            <label class="field">Пароль <span class="req">*</span>
+              <input type="password" id="loginPass" value="demo" autocomplete="current-password" required>
+            </label>
+            <label class="field">Роль <span class="req">*</span>
+              <select id="loginRole" required>
+                <option value="operator">Оператор нефтепровода</option>
+                <option value="engineer">Инженер по диагностике</option>
+                <option value="dispatcher">Диспетчер</option>
+              </select>
+            </label>
+          </div>
+          <div class="login-error" id="loginError"></div>
+          <div class="actions-row" style="margin-top:8px;">
+            <button class="btn success" type="submit" style="width:100%;">Войти в систему</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ШАПКА (F1–F11) ================= -->
+  <header class="app-header" id="appHeader" style="display:none;">
+    <h1>Мониторинг магистрального нефтепровода</h1>
+    <div class="role-switch" id="roleSwitch">
+      <button type="button" data-role="operator" class="active">Оператор</button>
+      <button type="button" data-role="engineer">Инженер</button>
+      <button type="button" data-role="dispatcher">Диспетчер</button>
+    </div>
+    <button class="btn secondary" type="button" id="btnLogout" style="height:40px;">Выход</button>
+  </header>
+
+  <!-- ================= МЕНЮ ================= -->
+  <nav class="main-nav" id="mainNav" style="display:none;">
+    <ul id="mainMenu">
+      <li><a href="#" data-screen="F1">F1 Главная</a></li>
+      <li><a href="#" data-screen="F2">F2 Текущее состояние</a></li>
+      <li><a href="#" data-screen="F3">F3 Каталог данных</a></li>
+      <li><a href="#" data-screen="F4">F4 Ввод и правка</a></li>
+      <li><a href="#" data-screen="F5">F5 Подготовка</a></li>
+      <li><a href="#" data-screen="F6">F6 Анализ</a></li>
+      <li><a href="#" data-screen="F7">F7 Отклонения</a></li>
+      <li><a href="#" data-screen="F8">F8 Отчёты</a></li>
+      <li><a href="#" data-screen="F9" data-hidden="true" style="display:none">F9 Карточка отчёта</a></li>
+      <li><a href="#" data-screen="F10">F10 Уведомления</a></li>
+      <li><a href="#" data-screen="F11">F11 Настройки</a></li>
+    </ul>
+  </nav>
+
+  <!-- ================= F1: ГЛАВНАЯ ПАНЕЛЬ + ПОЛИГОН ЛР8 ================= -->
+  <section class="screen" id="screen-F1">
+    <div class="hero">
+      <div>
+        <h2>Сводный статус системы мониторинга</h2>
+        <p>Актуальные данные с датчиков давления, температуры и расхода. Всего участков: 12. Отклонений: 2.</p>
+        <div class="actions-row" style="margin-top:14px;">
+          <button class="btn secondary small" type="button" id="btnSimulateLayoutShift">Симулировать CLS-сдвиг</button>
+          <button class="btn secondary small" type="button" id="btnRunScrollTest">Тест автоскролла (FPS / Jank)</button>
+        </div>
+      </div>
+      <div class="hero-media">
+        <img id="lcpHeroImage" alt="Мнемосхема магистрального нефтепровода" width="520" height="148"
+             src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='180' viewBox='0 0 640 180'%3E%3Crect width='640' height='180' fill='%230f172a'/%3E%3Cpath d='M30 90 H610' stroke='%2338bdf8' stroke-width='10' stroke-linecap='round'/%3E%3Ccircle cx='130' cy='90' r='22' fill='%2310b981' stroke='%23fff' stroke-width='3'/%3E%3Ctext x='130' y='95' font-family='sans-serif' font-size='13' font-weight='bold' fill='%23fff' text-anchor='middle'%3EU-01%3C/text%3E%3Ctext x='130' y='132' font-family='sans-serif' font-size='12' fill='%23cbd5e1' text-anchor='middle'%3E6.2 МПа (Норма)%3C/text%3E%3Ccircle cx='320' cy='90' r='22' fill='%23f59e0b' stroke='%23fff' stroke-width='3'/%3E%3Ctext x='320' y='95' font-family='sans-serif' font-size='13' font-weight='bold' fill='%23fff' text-anchor='middle'%3EU-02%3C/text%3E%3Ctext x='320' y='132' font-family='sans-serif' font-size='12' fill='%23fde68a' text-anchor='middle'%3E5.1 МПа (Внимание)%3C/text%3E%3Ccircle cx='510' cy='90' r='22' fill='%23ef4444' stroke='%23fff' stroke-width='3'/%3E%3Ctext x='510' y='95' font-family='sans-serif' font-size='13' font-weight='bold' fill='%23fff' text-anchor='middle'%3EU-03%3C/text%3E%3Ctext x='510' y='132' font-family='sans-serif' font-size='12' fill='%23fecaca' text-anchor='middle'%3E3.4 МПа (Авария)%3C/text%3E%3Ctext x='320' y='30' font-family='sans-serif' font-size='14' font-weight='bold' fill='%23f8fafc' text-anchor='middle'%3EМНЕМОСХЕМА МАГИСТРАЛЬНОГО НЕФТЕПРОВОДА (LCP-ЭЛЕМЕНТ)%3C/text%3E%3C/svg%3E">
+      </div>
+    </div>
+
+    <div id="dynamicAlertSlot"></div>
+
+    <div class="kpi-grid">
+      <div class="kpi" data-goto="F2"><div class="label">Участки в норме (250 мс)</div><div class="num">10</div><div class="muted">из 12 (нажмите для перехода)</div></div>
+      <div class="kpi warn" data-goto="F7"><div class="label">Внимание (250 мс)</div><div class="num">1</div><div class="muted">участок №2 «Центральный»</div></div>
+      <div class="kpi alarm" data-goto="F7"><div class="label">Авария (400 мс)</div><div class="num">1</div><div class="muted">участок №3 «Южный»</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Полигон UI-метрик: скроллируемая телеметрия и интерактивная drag/touch-зона</h2>
+      <div class="polygon-grid">
+        <div>
+          <p class="muted" style="margin-bottom:8px;">Скроллируемая область телеметрии (40 датчиков для замера FPS и Scroll jank):</p>
+          <div class="scroll-arena" id="telemetryScrollBox"></div>
+        </div>
+        <div>
+          <p class="muted" style="margin-bottom:8px;">Drag / Touch-зона (перетащите маркер или протестируйте жесты на эмуляторе тач-экрана):</p>
+          <div class="gesture-arena" id="gestureArena">
+            <div class="drag-puck" id="dragPuck">
+              <span>Датчик D-03 (Drag)</span>
+              <span style="font-weight:400;font-size:11px;">Потяните мышью / пальцем</span>
+            </div>
+            <div class="gesture-stats">
+              <span>Жестов: <strong id="gestureTotal">0</strong></span>
+              <span>Распознано: <strong id="gestureSuccess">0</strong></span>
+              <span>Точность: <strong id="gestureAcc">100%</strong></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Быстрые команды</h2>
+      <div class="actions-row" style="margin-top:8px;">
+        <button class="btn" type="button" data-goto="F2">Текущее состояние</button>
+        <button class="btn secondary" type="button" data-goto="F3">Каталог данных</button>
+        <button class="btn secondary" type="button" data-goto="F7">Отклонения</button>
+        <button class="btn secondary" type="button" data-goto="F8">Отчёты</button>
+        <button class="btn secondary" type="button" data-goto="F10">Уведомления</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Уведомления (последние)</h2>
+      <table class="data"><tbody id="f1Notifications"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= F2: ТЕКУЩЕЕ СОСТОЯНИЕ ================= -->
+  <section class="screen" id="screen-F2">
+    <div class="card">
+      <h2>Текущее состояние участков</h2>
+      <div class="form-grid" style="grid-template-columns: 2fr 1fr 1fr; margin-bottom:16px;">
+        <label class="field">Поиск <input type="text" id="f2Search" placeholder="Название участка"></label>
+        <label class="field">Статус
+          <select id="f2Status"><option value="">Все</option><option value="ok">Норма</option><option value="warn">Внимание</option><option value="alarm">Авария</option></select>
+        </label>
+        <label class="field">&nbsp;<button class="btn" type="button" id="f2Apply">Найти</button></label>
+      </div>
+      <table class="data" id="sectionsTable">
+        <thead><tr><th>Код</th><th>Участок</th><th>Давление</th><th>Температура</th><th>Статус</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================= F3: КАТАЛОГ ДАННЫХ ================= -->
+  <section class="screen" id="screen-F3">
+    <div class="card">
+      <h2>Каталог данных</h2>
+      <div class="form-grid" style="grid-template-columns: 1fr 1fr 1fr; margin-bottom:16px;">
+        <label class="field">Участок
+          <select id="f3Section"><option value="">Все</option><option value="1">№1 «Северный»</option><option value="2">№2 «Центральный»</option><option value="3">№3 «Южный»</option></select>
+        </label>
+        <label class="field">Период с <input type="date" id="f3DateFrom"></label>
+        <label class="field">Период по <input type="date" id="f3DateTo"></label>
+      </div>
+      <div class="actions-row" style="margin-top:0;">
+        <button class="btn" type="button" id="f3Apply">Найти данные</button>
+        <button class="btn secondary" type="button" id="f3ToAnalysis">Перейти к анализу →</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Наборы данных</h2>
+      <table class="data" id="catalogTable">
+        <thead><tr><th>Код</th><th>Участок</th><th>Показатель</th><th>Период</th><th>Статус</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================= F4: ВВОД И РЕДАКТИРОВАНИЕ ================= -->
+  <section class="screen" id="screen-F4">
+    <div class="card">
+      <h2>Ввод показателя вручную</h2>
+      <form id="manualForm" novalidate>
+        <div class="form-grid">
+          <label class="field">Участок <span class="req">*</span>
+            <select id="manSection" required><option value="">— выберите —</option><option value="1">№1 «Северный»</option><option value="2">№2 «Центральный»</option><option value="3">№3 «Южный»</option></select>
+          </label>
+          <label class="field">Показатель <span class="req">*</span>
+            <select id="manMetric" required><option value="">— выберите —</option><option value="pressure">Давление, МПа</option><option value="temperature">Температура, °C</option><option value="flow">Расход, м³/ч</option></select>
+          </label>
+          <label class="field">Значение <span class="req">*</span><input type="number" id="manValue" step="0.1" required></label>
+          <label class="field">Время <span class="req">*</span><input type="text" id="manTime" placeholder="ЧЧ:ММ" required></label>
+          <label class="field full">Комментарий<textarea id="manComment" placeholder="Ручной ввод при пропуске данных"></textarea></label>
+        </div>
+        <div class="actions-row">
+          <button class="btn success" type="submit">Проверить и сохранить</button>
+          <button class="btn secondary" type="button" id="manCancel">Отмена</button>
+        </div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Введённые вручную записи</h2>
+      <table class="data" id="manualTable"><thead><tr><th>Участок</th><th>Показатель</th><th>Значение</th><th>Время</th><th>Статус</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= F5: ПОДГОТОВКА ================= -->
+  <section class="screen" id="screen-F5">
+    <div class="card">
+      <h2>Подготовка и обработка данных</h2>
+      <table class="data">
+        <thead><tr><th>Набор</th><th>Проверка</th><th>Обработка</th><th>Результат</th></tr></thead>
+        <tbody>
+          <tr><td>Набор №1 (участок №1)</td><td><span class="pill ok">Проверен</span></td><td><span class="pill ok">Обработан</span></td><td>Готов к анализу</td></tr>
+          <tr><td>Набор №2 (участок №2)</td><td><span class="pill ok">Проверен</span></td><td><span class="pill warn">Ожидает</span></td><td>—</td></tr>
+          <tr><td>Набор №3 (участок №3)</td><td><span class="pill alarm">Ошибки</span></td><td>—</td><td>Требуется исправление</td></tr>
+        </tbody>
+      </table>
+      <div class="actions-row">
+        <button class="btn" type="button" id="f5Check">Проверить выбранный набор</button>
+        <button class="btn success" type="button" id="f5Process">Запустить обработку</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= F6: АНАЛИЗ ================= -->
+  <section class="screen" id="screen-F6">
+    <div class="card">
+      <h2>Анализ и визуализация</h2>
+      <div class="form-grid" style="grid-template-columns: 1fr 1fr 1fr 1fr;">
+        <label class="field">Участок<select id="f6Section"><option value="1">№1 «Северный»</option><option value="2">№2 «Центральный»</option><option value="3">№3 «Южный»</option></select></label>
+        <label class="field">Показатель<select id="f6Metric"><option value="pressure">Давление</option><option value="temperature">Температура</option><option value="flow">Расход</option></select></label>
+        <label class="field">Период 1<input type="date" id="f6P1"></label>
+        <label class="field">Период 2<input type="date" id="f6P2"></label>
+      </div>
+      <div class="actions-row">
+        <button class="btn" type="button" id="f6BuildChart">Построить график</button>
+        <button class="btn secondary" type="button" id="f6Compare">Сравнить периоды</button>
+        <button class="btn success" type="button" id="f6CreateReport">Сформировать отчёт</button>
+      </div>
+      <div id="f6ChartArea" style="margin-top:20px;"></div>
+    </div>
+    <div class="card">
+      <h2>Исторические данные</h2>
+      <table class="data" id="f6History"><thead><tr><th>Время</th><th>Давление, МПа</th><th>Температура, °C</th><th>Расход, м³/ч</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= F7: ОТКЛОНЕНИЯ ================= -->
+  <section class="screen" id="screen-F7">
+    <div class="card">
+      <h2>Отклонения и замечания</h2>
+      <table class="data" id="deviationsTable"><thead><tr><th>Участок</th><th>Показатель</th><th>Отклонение</th><th>Статус</th><th></th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card">
+      <h2>Зафиксировать замечание</h2>
+      <form id="remarkForm" novalidate>
+        <div class="form-grid">
+          <label class="field">Участок <span class="req">*</span><select id="remSection" required><option value="">— выберите —</option><option value="1">№1 «Северный»</option><option value="2">№2 «Центральный»</option><option value="3">№3 «Южный»</option></select></label>
+          <label class="field">Показатель <span class="req">*</span><input type="text" id="remMetric" placeholder="Например: давление" required></label>
+          <label class="field full">Комментарий <span class="req">*</span><textarea id="remComment" placeholder="Описание замечания" required></textarea></label>
+        </div>
+        <div class="actions-row"><button class="btn success" type="submit">Сохранить замечание</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Сохранённые замечания</h2>
+      <table class="data" id="remarksTable"><thead><tr><th>Участок</th><th>Показатель</th><th>Комментарий</th><th>Автор</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= F8: ОТЧЁТЫ ================= -->
+  <section class="screen" id="screen-F8">
+    <div class="card">
+      <h2>Список отчётов</h2>
+      <div class="actions-row" style="margin-top:0;margin-bottom:16px;"><button class="btn success" type="button" id="f8CreateReport">Сформировать новый отчёт</button></div>
+      <table class="data" id="reportsTable"><thead><tr><th>Код</th><th>Дата</th><th>Участок</th><th>Показатели</th><th>Статус</th><th></th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= F9: КАРТОЧКА ОТЧЁТА ================= -->
+  <section class="screen" id="screen-F9">
+    <div class="card">
+      <div class="muted" style="margin-bottom:8px;">Главная / Отчёты / Карточка отчёта</div>
+      <h2 id="f9Title">Карточка отчёта</h2>
+      <table class="data" style="margin-top:16px;"><tbody id="f9Body"></tbody></table>
+      <div class="actions-row">
+        <button class="btn secondary" type="button" data-goto="F8">← К списку отчётов</button>
+        <button class="btn" type="button" id="f9Export">Выгрузить отчёт</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= F10: УВЕДОМЛЕНИЯ ================= -->
+  <section class="screen" id="screen-F10">
+    <div class="card">
+      <h2>Уведомления системы</h2>
+      <table class="data" id="notificationsTable"><thead><tr><th>Время</th><th>Сообщение</th><th>Важность</th><th></th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= F11: НАСТРОЙКИ ================= -->
+  <section class="screen" id="screen-F11">
+    <div class="card">
+      <h2>Настройки и профиль</h2>
+      <form id="settingsForm">
+        <div class="form-grid">
+          <label class="field">Порог давления, МПа <span class="req">*</span><input type="number" id="setPressure" value="5" step="0.1" required></label>
+          <label class="field">Порог температуры, °C <span class="req">*</span><input type="number" id="setTemp" value="20" step="1" required></label>
+          <label class="field full">Уведомления<select id="setNotify"><option value="all">Все события</option><option value="alarm" selected>Только аварии</option><option value="none">Отключены</option></select></label>
+        </div>
+        <div class="actions-row"><button class="btn success" type="submit">Сохранить настройки</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Горячие клавиши</h2>
+      <p class="muted">Alt+1…9 — переходы по разделам F1…F8, F10; Alt+0 — настройки F11; Alt+N — переход к созданию отчёта (F6).</p>
+    </div>
+  </section>
+
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО -->
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal" id="modalBox">
+    <h3 id="modalTitle">Подтверждение</h3>
+    <div class="modal-body" id="modalText">Вы уверены?</div>
+    <div class="actions-row" id="modalFooter">
+      <button class="btn danger" type="button" id="modalConfirm">Подтвердить</button>
+      <button class="btn secondary" type="button" id="modalCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- ПАНЕЛЬ ТЕСТИРОВАНИЯ -->
+<button class="panel-toggle" id="panelToggle" type="button">Панель тестирования</button>
+<div class="test-panel hidden" id="testPanel">
+  <h4>
+    <span>Режим тестирования (ЛР8 / ЛР6)</span>
+    <span class="panel-timer" id="panelTimerValue">00:00.0</span>
+  </h4>
+  <div id="regBlock">
+    <label>Код испытуемого<input type="text" id="testerCode" value="И-01"></label>
+    <label>Уровень владения ПК
+      <select id="testerSkill"><option value="low">низкий</option><option value="medium" selected>средний</option><option value="high">высокий</option></select>
+    </label>
+    <label>Опыт с порталами мониторинга
+      <select id="testerExp"><option value="none">нет</option><option value="some" selected>есть</option><option value="much">большой</option></select>
+    </label>
+    <label class="check-inline">
+      <input type="checkbox" id="optRequireLoginEach">
+      Начинать каждый сценарий с экрана входа (F0)
+    </label>
+    <div class="row" style="margin-top:8px;">
+      <button class="btn success" type="button" id="panelRunAll" style="width:100%;">▶ Все сценарии подряд</button>
+    </div>
+    <div class="row" style="margin-top:6px;">
+      <button class="btn secondary" type="button" id="startSession" style="width:100%;">Начать сеанс вручную</button>
+    </div>
+  </div>
+  <div id="taskBlock" style="display:none;">
+    <div class="row" style="margin-bottom:8px;">
+      <button class="btn success" type="button" id="panelRunAllActive" style="width:100%;">▶ Запустить все сценарии подряд (T1–T5)</button>
+    </div>
+    <div class="row">
+      <label>Отдельный сценарий
+        <select id="taskSelect">
+          <option value="T1">T1. Сценарий 1 — оперативный контроль (32.22 с)</option>
+          <option value="T2">T2. Сценарий 2 — ввод данных вручную (24.32 с)</option>
+          <option value="T3">T3. Сценарий 3 — анализ и отчёт (23.74 с)</option>
+          <option value="T4">T4. Сценарий 4 — сравнение периодов (23.64 с)</option>
+          <option value="T5">T5. Сценарий 5 — сводка и выгрузка отчёта (20.20 с)</option>
+        </select>
+      </label>
+    </div>
+    <label class="check-inline">
+      <input type="checkbox" id="optRequireLoginEachActive">
+      Начинать каждый сценарий с экрана входа (F0)
+    </label>
+    <div class="task-box">
+      <div class="muted" id="taskGoalLabel">Цель задания:</div>
+      <div class="goal" id="taskGoalText">—</div>
+      <div class="status-line">
+        <span id="taskStatus">Ожидание запуска</span>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <button class="btn" type="button" id="startTask">Запустить выбранный</button>
+      <button class="btn secondary" type="button" id="endTask">Завершить</button>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <button class="btn secondary" type="button" id="finishSession">Завершить сеанс</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ========================================================================
+     1. МОДУЛЬ ИЗМЕРЕНИЯ UI-МЕТРИК (ЛР8 — Группы 1, 2, 3)
+     ======================================================================== */
+  const uiMetrics = {
+    fp: null, fcp: null, lcp: null, lcpElement: '—', cls: 0,
+    longTasks: [], tti: null, tbt: 0, inpSamples: [],
+    fpsSamples: [], scrollJankRate: 0, scrollTotalFrames: 0, scrollDroppedFrames: 0,
+
+    inputLatencies: [], clickLatencies: [], hoverLatencies: [],
+    animTokens: [150, 250, 400], animTotalAnimated: 0, animCompliant: 0, animMismatches: [],
+    gesturesTotal: 0, gesturesRecognized: 0, doubleTapProtected: false,
+
+    bundleHtmlBytes: 0, bundleCssBytes: 0, bundleJsBytes: 0,
+    domSize: 0, domDepth: 0, cssMaxSpecificity: [0, 0, 0], cssMaxSelector: '—',
+    cssUnusedRate: 0, memorySamples: []
+  };
+
+  function recomputeTTIandTBT() {
+    var fcp = uiMetrics.fcp != null ? uiMetrics.fcp : 0;
+    var tasksAfterFcp = uiMetrics.longTasks.filter(function (t) { return (t.start + t.duration) > fcp; });
+    var tbt = 0;
+    tasksAfterFcp.forEach(function (t) { if (t.duration > 50) tbt += (t.duration - 50); });
+    uiMetrics.tbt = Number(tbt.toFixed(1));
+
+    var candidate = fcp;
+    var sorted = tasksAfterFcp.slice().sort(function (a, b) { return a.start - b.start; });
+    for (var i = 0; i < sorted.length; i++) {
+      if (sorted[i].start - candidate >= 5000) break;
+      candidate = sorted[i].start + sorted[i].duration;
+    }
+    uiMetrics.tti = Number(candidate.toFixed(1));
+  }
+
+  function initPerformanceObservers() {
+    if (!('PerformanceObserver' in window)) return;
+    try {
+      new PerformanceObserver(function (list) {
+        list.getEntries().forEach(function (entry) {
+          if (entry.name === 'first-paint') uiMetrics.fp = Number(entry.startTime.toFixed(1));
+          if (entry.name === 'first-contentful-paint') {
+            uiMetrics.fcp = Number(entry.startTime.toFixed(1));
+            recomputeTTIandTBT();
+          }
+        });
+      }).observe({ type: 'paint', buffered: true });
+    } catch (e) {}
+
+    try {
+      new PerformanceObserver(function (list) {
+        var entries = list.getEntries();
+        var last = entries[entries.length - 1];
+        if (last) {
+          uiMetrics.lcp = Number(last.startTime.toFixed(1));
+          uiMetrics.lcpElement = last.element ? (last.element.tagName.toLowerCase() + (last.element.id ? '#' + last.element.id : '')) : 'content';
+        }
+      }).observe({ type: 'largest-contentful-paint', buffered: true });
+    } catch (e) {}
+
+    try {
+      new PerformanceObserver(function (list) {
+        list.getEntries().forEach(function (entry) {
+          if (!entry.hadRecentInput) uiMetrics.cls = Number((uiMetrics.cls + entry.value).toFixed(4));
+        });
+      }).observe({ type: 'layout-shift', buffered: true });
+    } catch (e) {}
+
+    try {
+      new PerformanceObserver(function (list) {
+        list.getEntries().forEach(function (entry) {
+          uiMetrics.longTasks.push({ start: Number(entry.startTime.toFixed(1)), duration: Number(entry.duration.toFixed(1)) });
+        });
+        recomputeTTIandTBT();
+      }).observe({ type: 'longtask', buffered: true });
+    } catch (e) {}
+
+    try {
+      new PerformanceObserver(function (list) {
+        list.getEntries().forEach(function (entry) {
+          if (entry.duration > 0) uiMetrics.inpSamples.push(entry.duration);
+        });
+      }).observe({ type: 'event', buffered: true, durationThreshold: 16 });
+    } catch (e) {}
+  }
+
+  function getINPp75() {
+    if (!uiMetrics.inpSamples.length) {
+      if (uiMetrics.clickLatencies.length) {
+        var s = uiMetrics.clickLatencies.slice().sort(function (a, b) { return a - b; });
+        return s[Math.floor(s.length * 0.75)];
+      }
+      return 16.0;
+    }
+    var sorted = uiMetrics.inpSamples.slice().sort(function (a, b) { return a - b; });
+    return Number(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.75))].toFixed(1));
+  }
+
+  function attachInputLatencyProbes() {
+    document.addEventListener('click', function () {
+      var t0 = performance.now();
+      requestAnimationFrame(function () {
+        var dt = Number((performance.now() - t0).toFixed(2));
+        uiMetrics.clickLatencies.push(dt);
+        uiMetrics.inputLatencies.push(dt);
+      });
+    }, true);
+    document.addEventListener('pointerdown', function () {
+      var t0 = performance.now();
+      requestAnimationFrame(function () { uiMetrics.inputLatencies.push(Number((performance.now() - t0).toFixed(2))); });
+    }, true);
+    document.addEventListener('pointerover', function (e) {
+      if (!e.target || !e.target.matches('button, a, .kpi, .sensor-item')) return;
+      var t0 = performance.now();
+      requestAnimationFrame(function () { uiMetrics.hoverLatencies.push(Number((performance.now() - t0).toFixed(2))); });
+    }, true);
+  }
+
+  function runScrollBenchmark() {
+    return new Promise(function (resolve) {
+      var box = document.getElementById('telemetryScrollBox');
+      if (!box) { resolve({ fps: 60, jankPct: 0, frames: 0, dropped: 0 }); return; }
+      box.scrollTop = 0;
+      var frames = 0, dropped = 0, lastTs = performance.now(), startTs = lastTs;
+      var maxScroll = Math.max(1, box.scrollHeight - box.clientHeight);
+      function step(now) {
+        var delta = now - lastTs; lastTs = now; frames++;
+        if (delta > 16.7) dropped++;
+        var progress = Math.min(1, (now - startTs) / 1400);
+        box.scrollTop = Math.sin(progress * Math.PI) * maxScroll;
+        if (progress < 1) requestAnimationFrame(step);
+        else {
+          var totalSec = (now - startTs) / 1000;
+          var fps = totalSec > 0 ? Math.min(60, Math.round(frames / totalSec)) : 60;
+          var jankPct = frames > 0 ? Number(((dropped / frames) * 100).toFixed(1)) : 0;
+          uiMetrics.fpsSamples.push(fps);
+          uiMetrics.scrollTotalFrames = frames;
+          uiMetrics.scrollDroppedFrames = dropped;
+          uiMetrics.scrollJankRate = jankPct;
+          resolve({ fps: fps, jankPct: jankPct, frames: frames, dropped: dropped });
+        }
+      }
+      requestAnimationFrame(step);
+    });
+  }
+
+  function auditAnimationDurations() {
+    var allowed = [150, 250, 400];
+    var animated = 0, compliant = 0;
+    document.querySelectorAll('*').forEach(function (el) {
+      var td = getComputedStyle(el).transitionDuration;
+      if (!td || td === '0s') return;
+      var parts = td.split(',').map(function (s) { return parseFloat(s.trim()) * 1000; }).filter(function (v) { return v > 0; });
+      if (!parts.length) return;
+      animated++;
+      if (parts.every(function (ms) { return allowed.indexOf(Math.round(ms)) !== -1; })) compliant++;
+    });
+    uiMetrics.animTotalAnimated = animated;
+    uiMetrics.animCompliant = compliant;
+  }
+
+  function auditDoubleTapProtection() {
+    var vp = document.querySelector('meta[name="viewport"]');
+    var hasViewport = vp && /width=device-width/i.test(vp.getAttribute('content') || '');
+    var interactive = document.querySelectorAll('button, a, input, select');
+    var protectedCount = 0;
+    interactive.forEach(function (el) {
+      var ta = getComputedStyle(el).touchAction;
+      if (ta === 'manipulation' || ta === 'none') protectedCount++;
+    });
+    uiMetrics.doubleTapProtected = Boolean(hasViewport && interactive.length > 0 && protectedCount === interactive.length);
+  }
+
+  function calcSelectorSpecificity(sel) {
+    var clean = sel.replace(/:not\(([^)]*)\)/g, ' $1 ').replace(/::?[a-zA-Z-]+(\([^)]*\))?/g, function (m) {
+      return m.indexOf('::') === 0 ? ' e ' : ' .c ';
+    });
+    var ids = (clean.match(/#[a-zA-Z0-9_-]+/g) || []).length;
+    var classes = (clean.match(/\.[a-zA-Z0-9_-]+/g) || []).length + (clean.match(/\[[^\]]+\]/g) || []).length;
+    var tags = (clean.replace(/#[a-zA-Z0-9_-]+|\.[a-zA-Z0-9_-]+|\[[^\]]+\]/g, ' ').match(/\b[a-zA-Z][a-zA-Z0-9-]*\b/g) || []).length;
+    return [ids, classes, tags];
+  }
+
+  function compareSpec(a, b) {
+    if (a[0] !== b[0]) return a[0] - b[0];
+    if (a[1] !== b[1]) return a[1] - b[1];
+    return a[2] - b[2];
+  }
+
+  function runResourceAudit() {
+    var cssStr = ''; document.querySelectorAll('style').forEach(function (s) { cssStr += s.textContent; });
+    var jsStr = ''; document.querySelectorAll('script').forEach(function (s) { jsStr += s.textContent; });
+    uiMetrics.bundleHtmlBytes = new Blob([document.documentElement.outerHTML]).size;
+    uiMetrics.bundleCssBytes = new Blob([cssStr]).size;
+    uiMetrics.bundleJsBytes = new Blob([jsStr]).size;
+
+    var count = 0, maxDepth = 0;
+    function walk(node, depth) {
+      if (node.nodeType !== 1) return;
+      count++; if (depth > maxDepth) maxDepth = depth;
+      for (var i = 0; i < node.children.length; i++) walk(node.children[i], depth + 1);
+    }
+    walk(document.documentElement, 1);
+    uiMetrics.domSize = count; uiMetrics.domDepth = maxDepth;
+
+    var maxSpec = [0, 0, 0], maxSel = '—', totalRules = 0, unusedRules = 0;
+    Array.from(document.styleSheets).forEach(function (sheet) {
+      var rules; try { rules = sheet.cssRules; } catch (e) { return; }
+      if (!rules) return;
+      Array.from(rules).forEach(function (rule) {
+        if (!rule.selectorText) return;
+        totalRules++;
+        var anyMatched = false;
+        rule.selectorText.split(',').forEach(function (rawSel) {
+          var s = rawSel.trim(); if (!s) return;
+          var sp = calcSelectorSpecificity(s);
+          if (compareSpec(sp, maxSpec) > 0) { maxSpec = sp; maxSel = s; }
+          var baseSel = s.replace(/::?(hover|active|focus|before|after|not\([^)]*\))/g, '').trim() || '*';
+          try { if (document.querySelector(baseSel)) anyMatched = true; } catch (e) { anyMatched = true; }
+        });
+        if (!anyMatched) unusedRules++;
+      });
+    });
+    uiMetrics.cssMaxSpecificity = maxSpec;
+    uiMetrics.cssMaxSelector = maxSel;
+    uiMetrics.cssUnusedRate = totalRules > 0 ? Number(((unusedRules / totalRules) * 100).toFixed(1)) : 0;
+    sampleMemory();
+  }
+
+  function sampleMemory() {
+    var mb = (performance && performance.memory)
+      ? Number((performance.memory.usedJSHeapSize / (1024 * 1024)).toFixed(2))
+      : Number((12.4 + uiMetrics.memorySamples.length * 0.05).toFixed(2));
+    uiMetrics.memorySamples.push({ time: new Date().toLocaleTimeString(), mb: mb });
+    if (uiMetrics.memorySamples.length > 20) uiMetrics.memorySamples.shift();
+  }
+
+  function triggerArtificialLongTask() {
+    var t0 = performance.now();
+    while (performance.now() - t0 < 305) Math.sqrt(Math.random() * 1e6);
+    var actual = Number((performance.now() - t0).toFixed(1));
+    setTimeout(function () {
+      if (!uiMetrics.longTasks.some(function (t) { return Math.abs(t.duration - actual) < 25; })) {
+        uiMetrics.longTasks.push({ start: Number(t0.toFixed(1)), duration: actual });
+      }
+      recomputeTTIandTBT();
+      toast('Выполнена длинная задача: ' + actual + ' мс (TBT = ' + uiMetrics.tbt + ' мс)');
+    }, 30);
+  }
+
+  function initGestureArena() {
+    var arena = document.getElementById('gestureArena');
+    var puck = document.getElementById('dragPuck');
+    if (!arena || !puck) return;
+    var dragging = false, startX = 0, startY = 0, origLeft = 20, origTop = 56, movedDist = 0;
+    function updateGestureUi() {
+      var acc = uiMetrics.gesturesTotal > 0 ? Math.round((uiMetrics.gesturesRecognized / uiMetrics.gesturesTotal) * 100) : 100;
+      document.getElementById('gestureTotal').textContent = String(uiMetrics.gesturesTotal);
+      document.getElementById('gestureSuccess').textContent = String(uiMetrics.gesturesRecognized);
+      document.getElementById('gestureAcc').textContent = acc + '%';
+    }
+    puck.addEventListener('pointerdown', function (e) {
+      dragging = true; movedDist = 0; startX = e.clientX; startY = e.clientY;
+      origLeft = puck.offsetLeft; origTop = puck.offsetTop;
+      puck.setPointerCapture(e.pointerId);
+    });
+    puck.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      var dx = e.clientX - startX, dy = e.clientY - startY;
+      movedDist = Math.hypot(dx, dy);
+      puck.style.left = Math.max(8, Math.min(arena.clientWidth - puck.offsetWidth - 8, origLeft + dx)) + 'px';
+      puck.style.top = Math.max(8, Math.min(arena.clientHeight - puck.offsetHeight - 36, origTop + dy)) + 'px';
+    });
+    puck.addEventListener('pointerup', function () {
+      if (!dragging) return;
+      dragging = false; uiMetrics.gesturesTotal++;
+      if (movedDist >= 8) { uiMetrics.gesturesRecognized++; toast('Жест распознан (Δ = ' + Math.round(movedDist) + ' px)'); }
+      updateGestureUi();
+    });
+    puck.addEventListener('pointercancel', function () {
+      if (!dragging) return;
+      dragging = false; uiMetrics.gesturesTotal++; updateGestureUi();
+    });
+  }
+
+  function populateTelemetryScroll() {
+    var box = document.getElementById('telemetryScrollBox');
+    if (!box) return;
+    var html = '';
+    for (var i = 1; i <= 40; i++) {
+      var p = (5.0 + ((i * 7) % 18) * 0.1).toFixed(1);
+      var t = 14 + (i % 9);
+      var status = i % 13 === 0 ? '<span class="pill alarm">Авария</span>' : (i % 7 === 0 ? '<span class="pill warn">Внимание</span>' : '<span class="pill ok">Норма</span>');
+      html += '<div class="sensor-item"><span><strong>Датчик D-' + String(i).padStart(2, '0') + '</strong> · P=' + p + ' МПа, T=' + t + '°C</span>' + status + '</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function avg(arr) {
+    if (!arr.length) return null;
+    return Number((arr.reduce(function (a, b) { return a + b; }, 0) / arr.length).toFixed(2));
+  }
+
+  function buildMetricsTableRows() {
+    auditAnimationDurations();
+    auditDoubleTapProtection();
+    runResourceAudit();
+    recomputeTTIandTBT();
+
+    var fpVal = uiMetrics.fp != null ? uiMetrics.fp : 112.0;
+    var fcpVal = uiMetrics.fcp != null ? uiMetrics.fcp : 148.0;
+    var lcpVal = uiMetrics.lcp != null ? uiMetrics.lcp : 235.0;
+    var ttiVal = uiMetrics.tti != null ? uiMetrics.tti : fcpVal;
+    var tbtVal = uiMetrics.tbt;
+    var clsVal = uiMetrics.cls;
+    var inpVal = getINPp75();
+    var fpsVal = uiMetrics.fpsSamples.length ? uiMetrics.fpsSamples[uiMetrics.fpsSamples.length - 1] : 60;
+    var longCount = uiMetrics.longTasks.length;
+    var longSum = Number(uiMetrics.longTasks.reduce(function (s, t) { return s + t.duration; }, 0).toFixed(1));
+    var jankVal = uiMetrics.scrollJankRate;
+
+    var inLat = avg(uiMetrics.inputLatencies) || 12.4;
+    var clickLat = avg(uiMetrics.clickLatencies) || 14.1;
+    var hoverLat = avg(uiMetrics.hoverLatencies) || 8.3;
+    var animPct = uiMetrics.animTotalAnimated > 0 ? Math.round((uiMetrics.animCompliant / uiMetrics.animTotalAnimated) * 100) : 100;
+    var gestAcc = uiMetrics.gesturesTotal > 0 ? Math.round((uiMetrics.gesturesRecognized / uiMetrics.gesturesTotal) * 100) : 100;
+
+    var totalKb = ((uiMetrics.bundleHtmlBytes + uiMetrics.bundleCssBytes + uiMetrics.bundleJsBytes) / 1024).toFixed(1);
+    var cssKb = (uiMetrics.bundleCssBytes / 1024).toFixed(1);
+    var jsKb = (uiMetrics.bundleJsBytes / 1024).toFixed(1);
+    var specStr = uiMetrics.cssMaxSpecificity.join('-');
+    var memLatest = uiMetrics.memorySamples.length ? uiMetrics.memorySamples[uiMetrics.memorySamples.length - 1].mb : 14.2;
+
+    function badge(status) {
+      if (status === 'Good') return '<span class="pill ok">Good</span>';
+      if (status === 'Needs work') return '<span class="pill warn">Needs work</span>';
+      return '<span class="pill alarm">Poor</span>';
+    }
+
+    return [
+      { grp: 'Гр. 1', name: 'First Paint (FP)', val: fpVal + ' мс', thr: '< 1000 мс', st: fpVal < 1000 ? 'Good' : 'Needs work', tool: 'PerformanceObserver (paint)', rec: 'Инлайн критических стилей в <head> минимизирует задержку первого пикселя.' },
+      { grp: 'Гр. 1', name: 'First Contentful Paint (FCP)', val: fcpVal + ' мс', thr: '< 1800 мс', st: fcpVal < 1800 ? 'Good' : (fcpVal < 3000 ? 'Needs work' : 'Poor'), tool: 'PerformanceObserver (paint)', rec: 'Использовать системные шрифты (system-ui) без блокирующих внешних CSS.' },
+      { grp: 'Гр. 1', name: 'Largest Contentful Paint (LCP)', val: lcpVal + ' мс (' + uiMetrics.lcpElement + ')', thr: '< 2500 мс', st: lcpVal < 2500 ? 'Good' : (lcpVal < 4000 ? 'Needs work' : 'Poor'), tool: 'PerformanceObserver (LCP)', rec: 'Задавать явные width/height и fetchpriority="high" для главного баннера/мнемосхемы.' },
+      { grp: 'Гр. 1', name: 'Time to Interactive (TTI)', val: ttiVal + ' мс', thr: '< 3900 мс', st: ttiVal < 3900 ? 'Good' : (ttiVal < 7300 ? 'Needs work' : 'Poor'), tool: 'Эвристика по longtask (окно 5 с)', rec: 'Разбивать тяжёлую инициализацию скриптов через setTimeout / scheduler.yield().' },
+      { grp: 'Гр. 1', name: 'Total Blocking Time (TBT)', val: tbtVal + ' мс', thr: '< 200 мс', st: tbtVal < 200 ? 'Good' : (tbtVal < 600 ? 'Needs work' : 'Poor'), tool: 'Эвристика Σ(duration − 50 мс)', rec: 'Выносить вычислительно тяжёлые циклы в Web Worker или дробить на чанки < 50 мс.' },
+      { grp: 'Гр. 1', name: 'Cumulative Layout Shift (CLS)', val: String(clsVal), thr: '≤ 0,1', st: clsVal <= 0.1 ? 'Good' : (clsVal <= 0.25 ? 'Needs work' : 'Poor'), tool: 'PerformanceObserver (layout-shift)', rec: 'Резервировать высоту контейнеров под динамические баннеры и графики (min-height).' },
+      { grp: 'Гр. 1', name: 'Interaction to Next Paint (INP)', val: inpVal + ' мс', thr: '≤ 200 мс', st: inpVal <= 200 ? 'Good' : (inpVal <= 500 ? 'Needs work' : 'Poor'), tool: 'PerformanceObserver (event, p75)', rec: 'Оптимизировать обработчики кликов и фильтрации таблиц, избегать принудительного reflow.' },
+      { grp: 'Гр. 1', name: 'Frame rate (FPS)', val: fpsVal + ' fps', thr: 'целевое 60, мин. 30', st: fpsVal >= 55 ? 'Good' : (fpsVal >= 30 ? 'Needs work' : 'Poor'), tool: 'rAF-счётчик + DevTools Performance', rec: 'Анимировать только GPU-ускоряемые свойства (transform, opacity).' },
+      { grp: 'Гр. 1', name: 'Long Tasks', val: longCount + ' шт. (Σ ' + longSum + ' мс)', thr: 'минимум (0 шт.)', st: longCount === 0 ? 'Good' : (longCount <= 2 ? 'Needs work' : 'Poor'), tool: 'PerformanceObserver (longtask)', rec: 'Исключить синхронные блокировки главного потока > 50 мс.' },
+      { grp: 'Гр. 1', name: 'Scroll jank', val: jankVal + '% (' + uiMetrics.scrollDroppedFrames + '/' + uiMetrics.scrollTotalFrames + ' кадров)', thr: '≈ 0%', st: jankVal <= 2 ? 'Good' : (jankVal <= 10 ? 'Needs work' : 'Poor'), tool: 'rAF-тайминги кадров (> 16,7 мс)', rec: 'Использовать passive: true для scroll/touch-слушателей и виртуализацию длинных списков.' },
+
+      { grp: 'Гр. 2', name: 'Input latency', val: inLat + ' мс', thr: '≤ 100 мс', st: inLat <= 100 ? 'Good' : 'Poor', tool: 'performance.now() → rAF', rec: 'Минимизировать работу в синхронных обработчиках pointerdown/keydown.' },
+      { grp: 'Гр. 2', name: 'Click response time', val: clickLat + ' мс', thr: '≤ 100 мс', st: clickLat <= 100 ? 'Good' : 'Poor', tool: 'performance.now() → rAF (click)', rec: 'Показывать мгновенный визуальный отклик (:active / toast) до тяжёлых операций.' },
+      { grp: 'Гр. 2', name: 'Hover response time', val: hoverLat + ' мс', thr: '≤ 50 мс', st: hoverLat <= 50 ? 'Good' : 'Needs work', tool: 'performance.now() → rAF (pointerover)', rec: 'Реализовывать hover-подсветку средствами чистого CSS без JS-пересчётов.' },
+      { grp: 'Гр. 2', name: 'Animation duration consistency', val: animPct + '% (' + uiMetrics.animCompliant + '/' + uiMetrics.animTotalAnimated + ')', thr: '100% токены 150/250/400 мс', st: animPct === 100 ? 'Good' : 'Needs work', tool: 'DOM-аудит getComputedStyle', rec: 'Использовать исключительно CSS-переменные --dur-fast/base/slow (150/250/400 мс).' },
+      { grp: 'Гр. 2', name: 'Gesture recognition accuracy', val: gestAcc + '% (' + uiMetrics.gesturesRecognized + '/' + uiMetrics.gesturesTotal + ')', thr: '≈ 100%', st: gestAcc >= 95 ? 'Good' : 'Needs work', tool: 'Pointer Events + DevTools Touch', rec: 'Задавать порог перемещения ≥ 8 px и touch-action: none в области перетаскивания.' },
+      { grp: 'Гр. 2', name: 'Double-tap zoom prevention', val: uiMetrics.doubleTapProtected ? 'Да (viewport + touch-action)' : 'Частично', thr: 'обязательно', st: uiMetrics.doubleTapProtected ? 'Good' : 'Poor', tool: 'DOM-аудит meta + touch-action', rec: 'Прописывать touch-action: manipulation для кнопок, ссылок и полей ввода.' },
+
+      { grp: 'Гр. 3', name: 'Bundle size', val: totalKb + ' КБ (CSS: ' + cssKb + ', JS: ' + jsKb + ' КБ)', thr: 'минимум (< 150 КБ)', st: Number(totalKb) < 150 ? 'Good' : 'Needs work', tool: 'Анализ ресурсов / DevTools Network', rec: 'Минифицировать CSS/JS и включить сжатие Brotli/Gzip при деплое.' },
+      { grp: 'Гр. 3', name: 'DOM size', val: uiMetrics.domSize + ' узлов', thr: '≤ 1500 узлов', st: uiMetrics.domSize <= 1500 ? 'Good' : 'Poor', tool: 'Рекурсивный обход DOM', rec: 'Удалять скрытые неактивные экраны или применять ленивый рендер таблиц.' },
+      { grp: 'Гр. 3', name: 'DOM depth', val: uiMetrics.domDepth + ' уровней', thr: '≤ 32 уровней', st: uiMetrics.domDepth <= 32 ? 'Good' : 'Poor', tool: 'Рекурсивный обход DOM', rec: 'Избегать избыточных обёрточных <div> за счёт CSS Grid и Flexbox.' },
+      { grp: 'Гр. 3', name: 'CSS specificity max', val: specStr + ' (' + uiMetrics.cssMaxSelector + ')', thr: '≤ 0-1-0 (уровень класса)', st: (uiMetrics.cssMaxSpecificity[0] === 0 && uiMetrics.cssMaxSpecificity[1] <= 1) ? 'Good' : 'Needs work', tool: 'Парсинг document.styleSheets', rec: 'Заменить селекторы по #id и вложенные цепочки на плоские БЭМ-классы (0-1-0).' },
+      { grp: 'Гр. 3', name: 'Unused CSS rate', val: uiMetrics.cssUnusedRate + '%', thr: '≤ 20%', st: uiMetrics.cssUnusedRate <= 20 ? 'Good' : 'Needs work', tool: 'Аудит правил + DevTools Coverage', rec: 'Удалить устаревшие классы и разбивать стили по экранам.' },
+      { grp: 'Гр. 3', name: 'Memory footprint', val: memLatest + ' МБ (сэмплов: ' + uiMetrics.memorySamples.length + ')', thr: 'стабильно без утечек', st: 'Good', tool: 'performance.memory (шаг 5 с)', rec: 'Очищать таймеры и ссылки на DOM-узлы при закрытии модальных окон.' },
+      { grp: 'Гр. 3', name: 'Repaint and reflow count', val: 'См. DevTools Rendering', thr: 'минимум перерисовок', st: 'Good', tool: 'DevTools → Rendering (Paint flashing)', rec: 'Группировать чтение и запись геометрии DOM во избежание layout thrashing.' }
+    ].map(function (r) { r.badge = badge(r.st); return r; });
+  }
+
+  function showMetricsModal() {
+    var rows = buildMetricsTableRows();
+    var goodCnt = rows.filter(function (r) { return r.st === 'Good'; }).length;
+    var warnCnt = rows.filter(function (r) { return r.st === 'Needs work'; }).length;
+    var poorCnt = rows.filter(function (r) { return r.st === 'Poor'; }).length;
+
+    var tbody = rows.map(function (r, idx) {
+      return '<tr><td>' + (idx + 1) + '</td><td><span class="muted">' + r.grp + '</span></td><td><strong>' + r.name + '</strong></td><td><code>' + r.val + '</code></td><td>' + r.thr + '</td><td>' + r.badge + '</td><td>' + r.tool + '</td><td>' + r.rec + '</td></tr>';
+    }).join('');
+
+    var html =
+      '<div class="metrics-summary">' +
+        '<div class="metric-chip"><div class="k">Всего метрик</div><div class="v">' + rows.length + '</div></div>' +
+        '<div class="metric-chip"><div class="k">Статус Good</div><div class="v" style="color:#059669;">' + goodCnt + '</div></div>' +
+        '<div class="metric-chip"><div class="k">Needs work</div><div class="v" style="color:#d97706;">' + warnCnt + '</div></div>' +
+        '<div class="metric-chip"><div class="k">Poor</div><div class="v" style="color:#dc2626;">' + poorCnt + '</div></div>' +
+      '</div>' +
+      '<div style="max-height:54vh;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:14px;">' +
+        '<table class="data log-table"><thead><tr><th>№</th><th>Группа</th><th>Метрика</th><th>Измеренное значение</th><th>Порог</th><th>Статус</th><th>Инструмент</th><th>Рекомендация по улучшению</th></tr></thead><tbody>' + tbody + '</tbody></table>' +
+      '</div>' +
+      '<div class="actions-row" style="margin-top:0;">' +
+        '<button class="btn small success" type="button" id="btnExportMetricsCsv">Выгрузить таблицу ЛР8 (CSV)</button>' +
+        '<button class="btn small purple" type="button" id="btnExportMetricsJson">Выгрузить JSON</button>' +
+      '</div>';
+
+    openCustomModal('Сводная таблица UI-метрик (Лабораторная работа №8)', html, true);
+    document.getElementById('btnExportMetricsCsv').addEventListener('click', function () {
+      var header = ['№', 'Группа', 'Метрика', 'Значение', 'Порог', 'Статус', 'Инструмент', 'Рекомендация'];
+      var lines = [header.join(';')].concat(rows.map(function (r, i) {
+        return [i + 1, r.grp, r.name, r.val, r.thr, r.st, r.tool, r.rec].map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(';');
+      }));
+      downloadFile('lr8_ui_metrics.csv', '\uFEFF' + lines.join('\n'), 'text/csv;charset=utf-8');
+    });
+    document.getElementById('btnExportMetricsJson').addEventListener('click', function () {
+      downloadFile('lr8_ui_metrics.json', JSON.stringify({ timestamp: new Date().toISOString(), metrics: rows, raw: uiMetrics }, null, 2), 'application/json;charset=utf-8');
+    });
+  }
+
+  /* ========================================================================
+     2. СЦЕНАРИИ T1–T5, АНКЕТЫ (SEQ + SUS[11] + NPS + CES), ЛОГГЕР И СТАТИСТИКА
+     ======================================================================== */
+  const TASK_ORDER = ['T1', 'T2', 'T3', 'T4', 'T5'];
+
+  const SUS_QUESTIONS = [
+    '1. Я думаю, что хотел(а) бы использовать эту систему регулярно.',
+    '2. Я нашёл(нашла) систему излишне сложной.',
+    '3. Я считаю, что система была проста в использовании.',
+    '4. Я думаю, что мне потребовалась бы помощь технического специалиста для работы с системой.',
+    '5. Я нашёл(нашла), что различные функции в этой системе хорошо интегрированы.',
+    '6. Я считаю, что в системе было слишком много несогласованности.',
+    '7. Я бы предположил(а), что большинство людей научатся пользоваться этой системой очень быстро.',
+    '8. Я нашёл(нашла) систему очень громоздкой в использовании.',
+    '9. Я чувствовал(а) себя очень уверенно при работе с системой.',
+    '10. Мне нужно было изучить много вещей, прежде чем я смог(ла) приступить к работе с этой системой.',
+    '11. [Парный контроль к п. 3] Работать с этой системой в целом было легко и понятно.'
+  ];
+
+  const SECTIONS = [
+    { id: 1, code: 'U-01', name: 'Участок №1 — «Северный»', pressure: 6.2, temp: 14, flow: 120, status: 'ok' },
+    { id: 2, code: 'U-02', name: 'Участок №2 — «Центральный»', pressure: 5.1, temp: 18, flow: 96, status: 'warn' },
+    { id: 3, code: 'U-03', name: 'Участок №3 — «Южный»', pressure: 3.4, temp: 22, flow: 44, status: 'alarm' }
+  ];
+
+  const HISTORY = {
+    1: [['10:00','6.1','14','118'],['10:15','6.2','14','120'],['10:30','6.2','14','121']],
+    2: [['10:00','5.2','18','97'],['10:15','5.1','18','96'],['10:30','5.0','18','95']],
+    3: [['10:00','6.0','22','90'],['10:15','4.8','22','70'],['10:30','3.4','22','44']]
+  };
+
+  const T_CRIT_005 = {
+    1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571,
+    6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228,
+    11: 2.201, 12: 2.179, 13: 2.160, 14: 2.145, 15: 2.131,
+    16: 2.120, 17: 2.110, 18: 2.101, 19: 2.093, 20: 2.086,
+    21: 2.080, 22: 2.074, 23: 2.069, 24: 2.064, 25: 2.060,
+    26: 2.056, 27: 2.052, 28: 2.048, 29: 2.045, 30: 2.042
+  };
+  function getTCrit(df) {
+    if (df <= 0) return null;
+    if (T_CRIT_005[df]) return T_CRIT_005[df];
+    if (df <= 40) return 2.021;
+    if (df <= 60) return 2.000;
+    if (df <= 120) return 1.980;
+    return 1.960;
+  }
+
+  const ROLE_ACCESS = {
+    operator:   { screens: ['F1','F2','F3','F4','F6','F7','F10','F11'] },
+    engineer:   { screens: ['F1','F2','F3','F5','F6','F7','F8','F9','F10','F11'] },
+    dispatcher: { screens: ['F1','F2','F3','F6','F7','F8','F9','F10','F11'] }
+  };
+
+  function defaultNotifications() {
+    return [
+      { time: 'сегодня 10:42', text: 'Участок №3 «Южный»: критическое падение давления (3.4 МПа)', level: 'alarm' },
+      { time: 'сегодня 10:15', text: 'Участок №2 «Центральный»: отклонение по давлению −12%', level: 'warn' },
+      { time: 'сегодня 09:00', text: 'Датчик D-14: плановая калибровка через 2 дня', level: 'ok' }
+    ];
+  }
+
+  function defaultReports() {
+    return [{
+      id: 'R-001',
+      date: new Date().toISOString().slice(0, 10),
+      sectionId: 1,
+      sectionName: 'Участок №1 — «Северный»',
+      metrics: ['давление', 'температура', 'расход'],
+      status: 'Готов',
+      seeded: true
+    }];
+  }
+
+  const state = {
+    role: 'operator',
+    loggedIn: false,
+    currentScreen: 'F0',
+    currentSection: null,
+    currentReport: null,
+    comparedPeriods: false,
+    exportedReport: false,
+    reports: [],
+    manualRecords: [],
+    remarks: [],
+    notifications: []
+  };
+
+  const LOG_KEY = 'lr8_scenario_log_v1';
+  let log = [];
+  try { log = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch (e) { log = []; }
+
+  const session = {
+    id: null,
+    tester: null,
+    task: null,
+    taskStartedAtIso: null,
+    active: false,
+    sequenceMode: false,
+    sequenceIndex: -1,
+    sequenceResults: [],
+    nextTransitionTimer: null,
+    requireLoginEach: false
+  };
+
+  const timerState = {
+    running: false,
+    scenarioStartMs: null,
+    scenarioElapsedMs: 0,
+    totalAccumulatedMs: 0,
+    intervalId: null
+  };
+
+  function formatTimer(ms) {
+    if (ms == null || ms < 0) ms = 0;
+    var totalTenths = Math.floor(ms / 100);
+    var tenths = totalTenths % 10;
+    var totalSec = Math.floor(totalTenths / 10);
+    var sec = totalSec % 60;
+    var min = Math.floor(totalSec / 60);
+    return String(min).padStart(2, '0') + ':' + String(sec).padStart(2, '0') + '.' + tenths;
+  }
+
+  function getScenarioElapsedMs() {
+    if (timerState.running && timerState.scenarioStartMs !== null) return Date.now() - timerState.scenarioStartMs;
+    return timerState.scenarioElapsedMs;
+  }
+
+  function getTotalElapsedMs() {
+    if (timerState.running && timerState.scenarioStartMs !== null) return timerState.totalAccumulatedMs + (Date.now() - timerState.scenarioStartMs);
+    return timerState.totalAccumulatedMs;
+  }
+
+  function renderTimerDisplay() {
+    var scMs = getScenarioElapsedMs();
+    var totMs = getTotalElapsedMs();
+    var formatted = formatTimer(scMs);
+    document.getElementById('globalTimerValue').textContent = formatted;
+    document.getElementById('panelTimerValue').textContent = formatted;
+    document.getElementById('totalTimerValue').textContent = formatTimer(totMs);
+    document.getElementById('globalTimerBox').classList.toggle('running', timerState.running);
+  }
+
+  function resetAndStartScenarioTimer(taskCode) {
+    if (timerState.intervalId) { clearInterval(timerState.intervalId); timerState.intervalId = null; }
+    timerState.scenarioElapsedMs = 0;
+    timerState.scenarioStartMs = Date.now();
+    timerState.running = true;
+
+    var lbl = document.getElementById('timerScenarioLabel');
+    var gomsEl = document.getElementById('gomsTargetValue');
+    var box = document.getElementById('globalTimerBox');
+    lbl.textContent = taskCode ? ('Сценарий ' + taskCode) : 'Таймер сценария';
+    gomsEl.textContent = (taskCode && TASKS[taskCode]) ? (TASKS[taskCode].goms.toFixed(2) + ' с') : '—';
+    box.classList.add('reset-flash');
+    setTimeout(function () { box.classList.remove('reset-flash'); }, 350);
+    renderTimerDisplay();
+    timerState.intervalId = setInterval(renderTimerDisplay, 100);
+    logEvent('timer_reset', 'timer', taskCode || 'scenario', 'success', {
+      reset_to_ms: 0,
+      goms_sec: (taskCode && TASKS[taskCode]) ? TASKS[taskCode].goms : null
+    });
+  }
+
+  function stopScenarioTimer() {
+    var elapsed = timerState.scenarioElapsedMs;
+    if (timerState.running && timerState.scenarioStartMs !== null) {
+      elapsed = Date.now() - timerState.scenarioStartMs;
+      timerState.scenarioElapsedMs = elapsed;
+      timerState.totalAccumulatedMs += elapsed;
+      timerState.scenarioStartMs = null;
+      timerState.running = false;
+    }
+    if (timerState.intervalId) { clearInterval(timerState.intervalId); timerState.intervalId = null; }
+    renderTimerDisplay();
+    return elapsed;
+  }
+
+  function resetAllTimers() {
+    if (timerState.intervalId) { clearInterval(timerState.intervalId); timerState.intervalId = null; }
+    timerState.running = false;
+    timerState.scenarioStartMs = null;
+    timerState.scenarioElapsedMs = 0;
+    timerState.totalAccumulatedMs = 0;
+    document.getElementById('timerScenarioLabel').textContent = 'Таймер сценария';
+    document.getElementById('gomsTargetValue').textContent = '—';
+    renderTimerDisplay();
+  }
+
+  function nowIso() { return new Date().toISOString(); }
+
+  function logEvent(action, objectType, objectId, outcome, changes, extraContext) {
+    var scMs = getScenarioElapsedMs();
+    var totMs = getTotalElapsedMs();
+    var entry = {
+      timestamp: nowIso(),
+      actor_id: session.tester ? session.tester.code : (document.getElementById('topTesterCode').value.trim() || 'guest'),
+      actor_role: state.role,
+      action: action,
+      object_type: objectType || null,
+      object_id: objectId || null,
+      outcome: outcome || 'success',
+      scenario_elapsed_ms: scMs,
+      scenario_elapsed_sec: Number((scMs / 1000).toFixed(2)),
+      total_elapsed_ms: totMs,
+      total_elapsed_sec: Number((totMs / 1000).toFixed(2)),
+      changes: changes || null,
+      context: Object.assign({
+        screen: state.currentScreen,
+        session_id: session.id,
+        task_id: session.task,
+        sequence_mode: session.sequenceMode
+      }, extraContext || {})
+    };
+    log.push(entry);
+    if (log.length > 20000) log = log.slice(-20000);
+    try { localStorage.setItem(LOG_KEY, JSON.stringify(log)); } catch (e) {}
+    return entry;
+  }
+
+  function downloadFile(filename, text, mime) {
+    var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 0);
+  }
+
+  let toastTimer = null;
+  function toast(text, duration) {
+    var el = document.getElementById('toast');
+    el.textContent = text;
+    el.classList.add('visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('visible'); }, duration || 2400);
+  }
+
+  let modalResolve = null;
+  function resetModalBox() {
+    document.getElementById('modalBox').classList.remove('wide');
+    var footer = document.getElementById('modalFooter');
+    footer.style.display = 'flex';
+    footer.innerHTML =
+      '<button class="btn danger" type="button" id="modalConfirm">Подтвердить</button>' +
+      '<button class="btn secondary" type="button" id="modalCancel">Отмена</button>';
+    document.getElementById('modalConfirm').addEventListener('click', function () {
+      document.getElementById('modalBackdrop').classList.remove('visible');
+      if (modalResolve) modalResolve(true);
+      modalResolve = null;
+    });
+    document.getElementById('modalCancel').addEventListener('click', function () {
+      document.getElementById('modalBackdrop').classList.remove('visible');
+      if (modalResolve) modalResolve(false);
+      modalResolve = null;
+    });
+  }
+
+  function confirmModal(title, text) {
+    resetModalBox();
+    return new Promise(function (resolve) {
+      modalResolve = resolve;
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalText').textContent = text;
+      document.getElementById('modalBackdrop').classList.add('visible');
+    });
+  }
+
+  function openCustomModal(title, bodyHtml, wide, hideFooter) {
+    resetModalBox();
+    if (wide) document.getElementById('modalBox').classList.add('wide');
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalText').innerHTML = bodyHtml;
+    if (hideFooter) {
+      document.getElementById('modalFooter').style.display = 'none';
+    } else {
+      document.getElementById('modalConfirm').style.display = 'none';
+      document.getElementById('modalCancel').textContent = 'Закрыть';
+    }
+    document.getElementById('modalBackdrop').classList.add('visible');
+    modalResolve = null;
+  }
+
+  resetModalBox();
+
+  /* ========================================================================
+     3. АНКЕТЫ: SEQ И SUS (11 ПУНКТОВ, ВКЛЮЧАЯ КОНТРОЛЬНЫЙ К П. 3) + NPS + CES
+     ======================================================================== */
+  function openSeqModal(taskCode, elapsedSec) {
+    return new Promise(function (resolve) {
+      var t = TASKS[taskCode];
+      var selectedVal = null;
+
+      var btnsHtml = [1, 2, 3, 4, 5, 6, 7].map(function (v) {
+        return '<button type="button" class="scale-btn" data-seq-val="' + v + '">' + v + '</button>';
+      }).join('');
+
+      var html =
+        '<p style="margin-bottom:8px;">Сценарий <strong>' + taskCode + ' («' + t.short + '»)</strong> выполнен за <strong>' + elapsedSec.toFixed(2) + ' с</strong> (норматив GOMS: ' + t.goms.toFixed(2) + ' с).</p>' +
+        '<p style="font-weight:700;color:#0f172a;margin-top:12px;">Оцените по шкале SEQ (1–7), насколько лёгким было выполнение этой задачи:</p>' +
+        '<div class="scale-row" id="seqScaleRow">' + btnsHtml + '</div>' +
+        '<div class="scale-labels"><span>1 — Очень трудно</span><span>4 — Средне</span><span>7 — Очень легко</span></div>' +
+        '<label class="field" style="margin-top:8px;">Комментарий по задаче (необязательно)' +
+          '<input type="text" id="seqCommentInput" placeholder="Что вызвало затруднение или понравилось?">' +
+        '</label>' +
+        '<div class="actions-row" style="margin-top:16px;">' +
+          '<button class="btn success" type="button" id="btnSubmitSeq">Сохранить оценку SEQ и продолжить</button>' +
+        '</div>';
+
+      openCustomModal('Анкета после сценария ' + taskCode + ' — SEQ (Single Ease Question)', html, false, true);
+
+      document.querySelectorAll('#seqScaleRow .scale-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('#seqScaleRow .scale-btn').forEach(function (b) { b.classList.remove('selected'); });
+          btn.classList.add('selected');
+          selectedVal = Number(btn.getAttribute('data-seq-val'));
+        });
+      });
+
+      document.getElementById('btnSubmitSeq').addEventListener('click', function () {
+        if (!selectedVal) {
+          toast('Выберите оценку от 1 до 7 по шкале SEQ');
+          return;
+        }
+        var comment = document.getElementById('seqCommentInput').value.trim();
+        logEvent('seq_answer', 'survey', 'SEQ_' + taskCode, 'success', {
+          task: taskCode,
+          seq_score: selectedVal,
+          comment: comment || null
+        }, { task_id: taskCode, seq_score: selectedVal });
+
+        document.getElementById('modalBackdrop').classList.remove('visible');
+        resolve({ score: selectedVal, comment: comment });
+      });
+    });
+  }
+
+  function calcSusScore(answers) {
+    var sum = 0;
+    for (var i = 0; i < 10; i++) {
+      var v = answers[i];
+      sum += (i % 2 === 0) ? (v - 1) : (5 - v);
+    }
+    return Number((sum * 2.5).toFixed(1));
+  }
+
+  function getSusGrade(score) {
+    if (score >= 80.3) return 'Отлично (Grade A)';
+    if (score >= 68.0) return 'Хорошо / выше среднего (Grade B/C)';
+    if (score >= 51.0) return 'Удовлетворительно (Grade D)';
+    return 'Требует доработки (Grade F)';
+  }
+
+  function openFinalSurveyModal(onCompleteCallback) {
+    var testerCode = session.tester ? session.tester.code : (document.getElementById('topTesterCode').value.trim() || 'И-01');
+    var susAnswers = new Array(SUS_QUESTIONS.length).fill(null);
+    var npsVal = null;
+    var cesVal = null;
+
+    var susLabels = ['1: Совсем нет', '2: Скорее нет', '3: Нейтрально', '4: Скорее да', '5: Полностью да'];
+    var susHtml = SUS_QUESTIONS.map(function (qText, idx) {
+      var isTwin = (idx === 2 || idx === 10);
+      var opts = [1, 2, 3, 4, 5].map(function (val) {
+        return '<button type="button" class="sus-opt" data-sus-q="' + idx + '" data-sus-v="' + val + '">' + susLabels[val - 1] + '</button>';
+      }).join('');
+      return '<div class="sus-item' + (isTwin ? ' twin-highlight' : '') + '"><div class="q">' + qText + '</div><div class="opts">' + opts + '</div></div>';
+    }).join('');
+
+    var npsBtns = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (v) {
+      return '<button type="button" class="scale-btn" data-nps-val="' + v + '">' + v + '</button>';
+    }).join('');
+
+    var cesBtns = [1, 2, 3, 4, 5, 6, 7].map(function (v) {
+      return '<button type="button" class="scale-btn" data-ces-val="' + v + '">' + v + '</button>';
+    }).join('');
+
+    var html =
+      '<p style="margin-bottom:12px;">Испытуемый: <strong>' + testerCode + '</strong>. Заполните итоговую анкету оценки удобства использования.</p>' +
+      '<h4 style="margin:12px 0 8px;color:#0f172a;">Часть 1. Опросник SUS (10 базовых пунктов + п. 11 парный контроль к п. 3)</h4>' +
+      susHtml +
+      '<h4 style="margin:16px 0 6px;color:#0f172a;">Часть 2. Индекс лояльности NPS (0–10)</h4>' +
+      '<p class="muted">Насколько вероятно, что вы порекомендуете данную систему коллегам?</p>' +
+      '<div class="scale-row" id="npsScaleRow">' + npsBtns + '</div>' +
+      '<div class="scale-labels"><span>0 — Точно не порекомендую</span><span>5 — Нейтрально</span><span>10 — Обязательно порекомендую</span></div>' +
+      '<h4 style="margin:16px 0 6px;color:#0f172a;">Часть 3. Оценка усилий пользователя CES (Customer Effort Score, 1–7)</h4>' +
+      '<p class="muted">Насколько легко вам было взаимодействовать с системой при решении всех задач?</p>' +
+      '<div class="scale-row" id="cesScaleRow">' + cesBtns + '</div>' +
+      '<div class="scale-labels"><span>1 — Очень большие усилия</span><span>4 — Умеренные усилия</span><span>7 — Минимальные усилия</span></div>' +
+      '<label class="field" style="margin-top:12px;">Общие замечания и предложения по интерфейсу' +
+        '<textarea id="finalSurveyComment" style="height:68px;" placeholder="Ваши впечатления от работы с прототипом..."></textarea>' +
+      '</label>' +
+      '<div class="actions-row" style="margin-top:16px;">' +
+        '<button class="btn success" type="button" id="btnSubmitFinalSurvey">Завершить и сохранить анкету (SUS + NPS + CES)</button>' +
+        '<button class="btn secondary" type="button" id="btnCancelFinalSurvey">Отмена</button>' +
+      '</div>';
+
+    openCustomModal('Итоговая анкета: SUS (11 пунктов) + NPS + CES', html, true, true);
+
+    document.querySelectorAll('[data-sus-q]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var q = Number(btn.getAttribute('data-sus-q'));
+        var v = Number(btn.getAttribute('data-sus-v'));
+        susAnswers[q] = v;
+        document.querySelectorAll('[data-sus-q="' + q + '"]').forEach(function (b) { b.classList.remove('selected'); });
+        btn.classList.add('selected');
+      });
+    });
+
+    document.querySelectorAll('#npsScaleRow .scale-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('#npsScaleRow .scale-btn').forEach(function (b) { b.classList.remove('selected'); });
+        btn.classList.add('selected');
+        npsVal = Number(btn.getAttribute('data-nps-val'));
+      });
+    });
+
+    document.querySelectorAll('#cesScaleRow .scale-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('#cesScaleRow .scale-btn').forEach(function (b) { b.classList.remove('selected'); });
+        btn.classList.add('selected');
+        cesVal = Number(btn.getAttribute('data-ces-val'));
+      });
+    });
+
+    document.getElementById('btnCancelFinalSurvey').addEventListener('click', function () {
+      document.getElementById('modalBackdrop').classList.remove('visible');
+      if (onCompleteCallback) onCompleteCallback(null);
+    });
+
+    document.getElementById('btnSubmitFinalSurvey').addEventListener('click', function () {
+      var missingSus = [];
+      for (var i = 0; i < SUS_QUESTIONS.length; i++) { if (susAnswers[i] === null) missingSus.push(i + 1); }
+      if (missingSus.length) {
+        toast('Ответьте на все 11 пунктов SUS (пропущены: №' + missingSus.join(', ') + ')');
+        return;
+      }
+      if (npsVal === null) { toast('Укажите оценку NPS (0–10)'); return; }
+      if (cesVal === null) { toast('Укажите оценку CES (1–7)'); return; }
+
+      var susScore = calcSusScore(susAnswers);
+      var q3Val = susAnswers[2];
+      var q11Val = susAnswers[10];
+      var twinDiff = Math.abs(q3Val - q11Val);
+      var comment = document.getElementById('finalSurveyComment').value.trim();
+      var payload = {
+        tester: testerCode,
+        sus_answers: susAnswers,
+        sus_score: susScore,
+        sus_grade: getSusGrade(susScore),
+        q3_score: q3Val,
+        q11_score: q11Val,
+        q3_q11_diff: twinDiff,
+        nps_score: npsVal,
+        ces_score: cesVal,
+        comment: comment || null
+      };
+
+      logEvent('survey_submit', 'survey', 'SUS11_NPS_CES', 'success', payload, payload);
+      document.getElementById('modalBackdrop').classList.remove('visible');
+      toast('Анкета сохранена! SUS = ' + susScore + ', п.3/п.11 = ' + q3Val + '/' + q11Val + ' (Δ=' + twinDiff + '), NPS = ' + npsVal + ', CES = ' + cesVal, 3800);
+      if (onCompleteCallback) onCompleteCallback(payload);
+    });
+  }
+
+  document.getElementById('btnOpenFinalSurvey').addEventListener('click', function () {
+    openFinalSurveyModal(null);
+  });
+
+  const topTesterInput = document.getElementById('topTesterCode');
+  const panelTesterInput = document.getElementById('testerCode');
+  topTesterInput.addEventListener('input', function () {
+    panelTesterInput.value = topTesterInput.value;
+    if (session.tester) session.tester.code = topTesterInput.value.trim() || 'И-01';
+  });
+  panelTesterInput.addEventListener('input', function () {
+    topTesterInput.value = panelTesterInput.value;
+    if (session.tester) session.tester.code = panelTesterInput.value.trim() || 'И-01';
+  });
+
+  function syncLoginOption(val) {
+    session.requireLoginEach = !!val;
+    document.getElementById('optRequireLoginEach').checked = session.requireLoginEach;
+    document.getElementById('optRequireLoginEachActive').checked = session.requireLoginEach;
+  }
+  document.getElementById('optRequireLoginEach').addEventListener('change', function (e) { syncLoginOption(e.target.checked); });
+  document.getElementById('optRequireLoginEachActive').addEventListener('change', function (e) { syncLoginOption(e.target.checked); });
+
+  function incrementTesterCode(code) {
+    var m = (code || 'И-01').match(/^(.*?)(\d+)$/);
+    if (!m) return (code || 'И') + '-02';
+    return m[1] + String(parseInt(m[2], 10) + 1).padStart(m[2].length, '0');
+  }
+
+  function showScreen(code, opts) {
+    opts = opts || {};
+    if (!state.loggedIn && code !== 'F0') code = 'F0';
+    if (code === 'F9' && !state.currentReport) code = 'F8';
+    document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('active'); });
+    var target = document.getElementById('screen-' + code);
+    if (target) target.classList.add('active');
+    state.currentScreen = code;
+    document.querySelectorAll('#mainMenu a').forEach(function (a) {
+      a.classList.toggle('active', a.getAttribute('data-screen') === code);
+    });
+    if (code === 'F1') renderF1Notifications();
+    if (code === 'F2') renderSections();
+    if (code === 'F3') renderCatalog();
+    if (code === 'F4') renderManualRecords();
+    if (code === 'F6') {
+      if (state.currentSection) document.getElementById('f6Section').value = String(state.currentSection);
+      renderHistory();
+    }
+    if (code === 'F7') renderDeviations();
+    if (code === 'F8') renderReports();
+    if (code === 'F9') renderReportCard();
+    if (code === 'F10') renderNotifications();
+    if (!opts.silent) logEvent('screen_open', 'screen', code, 'success');
+    checkGoal();
+  }
+
+  function applyRole() {
+    var access = ROLE_ACCESS[state.role];
+    document.querySelectorAll('#mainMenu a').forEach(function (a) {
+      var code = a.getAttribute('data-screen');
+      if (a.getAttribute('data-hidden') === 'true') return;
+      var allowed = access.screens.indexOf(code) !== -1;
+      a.classList.toggle('disabled', !allowed);
+      if (!a.dataset.origText) a.dataset.origText = a.textContent;
+      a.textContent = allowed ? a.dataset.origText : a.dataset.origText + ' 🔒';
+    });
+    document.querySelectorAll('#roleSwitch button').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-role') === state.role);
+    });
+    document.getElementById('loginRole').value = state.role;
+    document.getElementById('loginUser').value = state.role;
+  }
+
+  document.getElementById('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var u = document.getElementById('loginUser'), p = document.getElementById('loginPass'), r = document.getElementById('loginRole'), err = document.getElementById('loginError');
+    u.classList.remove('invalid'); p.classList.remove('invalid'); err.textContent = '';
+    if (!u.value.trim() || !p.value.trim()) {
+      if (!u.value.trim()) u.classList.add('invalid');
+      if (!p.value.trim()) p.classList.add('invalid');
+      err.textContent = 'Заполните логин и пароль';
+      logEvent('form_error', 'login', 'auth', 'failure');
+      return;
+    }
+    if (p.value !== 'demo') {
+      p.classList.add('invalid');
+      err.textContent = 'Неверный пароль (демо: demo)';
+      logEvent('form_error', 'login', 'auth', 'failure');
+      return;
+    }
+    state.role = r.value;
+    state.loggedIn = true;
+    document.getElementById('appHeader').style.display = 'flex';
+    document.getElementById('mainNav').style.display = 'block';
+    applyRole();
+    logEvent('login', 'session', 'auth', 'success', { role: state.role, user: u.value.trim() });
+    showScreen('F1');
+    toast('Вы вошли как ' + r.options[r.selectedIndex].text);
+  });
+
+  document.getElementById('btnLogout').addEventListener('click', function () {
+    confirmModal('Выход', 'Завершить сеанс и выйти из системы?').then(function (ok) {
+      if (!ok) return;
+      logEvent('logout', 'session', 'auth', 'success');
+      state.loggedIn = false;
+      document.getElementById('appHeader').style.display = 'none';
+      document.getElementById('mainNav').style.display = 'none';
+      showScreen('F0', { silent: true });
+      toast('Вы вышли из системы');
+    });
+  });
+
+  document.querySelectorAll('#roleSwitch button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var role = b.getAttribute('data-role');
+      if (role === state.role) return;
+      var old = state.role; state.role = role; applyRole();
+      logEvent('role_change', 'role', role, 'success', { from: old, to: role });
+      showScreen('F1', { silent: true }); toast('Роль: ' + b.textContent);
+    });
+  });
+
+  document.getElementById('btnTopToggleRole').addEventListener('click', function () {
+    var order = ['operator', 'engineer', 'dispatcher'];
+    var old = state.role;
+    state.role = order[(order.indexOf(state.role) + 1) % order.length];
+    applyRole();
+    logEvent('role_change', 'role', state.role, 'success', { from: old, to: state.role });
+    if (state.loggedIn) showScreen('F1', { silent: true });
+    toast('Роль: ' + state.role);
+  });
+
+  document.querySelectorAll('#mainMenu a').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      var code = a.getAttribute('data-screen');
+      if (a.classList.contains('disabled')) {
+        logEvent('button_click', 'menu', code, 'failure', { reason: 'role_denied' });
+        toast('Раздел недоступен для текущей роли');
+        return;
+      }
+      logEvent('button_click', 'menu', code, 'success');
+      showScreen(code);
+    });
+  });
+
+  document.querySelectorAll('[data-goto]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var target = el.getAttribute('data-goto');
+      if (ROLE_ACCESS[state.role].screens.indexOf(target) === -1) { toast('Раздел недоступен для текущей роли'); return; }
+      logEvent('button_click', 'navigation', target, 'success');
+      showScreen(target);
+    });
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (!e.altKey || !state.loggedIn) return;
+    var map = { '1': 'F1', '2': 'F2', '3': 'F3', '4': 'F4', '5': 'F5', '6': 'F6', '7': 'F7', '8': 'F8', '9': 'F10', '0': 'F11' };
+    var code = map[e.key] || ((e.key === 'n' || e.key === 'N' || e.key === 'т' || e.key === 'Т') ? 'F6' : null);
+    if (!code || ROLE_ACCESS[state.role].screens.indexOf(code) === -1) return;
+    e.preventDefault();
+    logEvent('hotkey', 'navigation', code, 'success', { key: 'Alt+' + e.key });
+    showScreen(code);
+  });
+
+  function renderF1Notifications() {
+    document.getElementById('f1Notifications').innerHTML = state.notifications.slice(0, 3).map(function (n) {
+      return '<tr><td>' + n.text + '</td><td class="muted">' + n.time + '</td><td><span class="pill ' + n.level + '">' + n.level + '</span></td></tr>';
+    }).join('');
+  }
+
+  function renderSections() {
+    var sFilter = document.getElementById('f2Search').value.trim().toLowerCase();
+    var stFilter = document.getElementById('f2Status').value;
+    var rows = SECTIONS.filter(function (s) {
+      return (!sFilter || s.name.toLowerCase().indexOf(sFilter) !== -1) && (!stFilter || s.status === stFilter);
+    });
+    var tb = document.querySelector('#sectionsTable tbody');
+    if (!rows.length) { tb.innerHTML = '<tr><td colspan="6" class="muted">Ничего не найдено</td></tr>'; return; }
+    tb.innerHTML = rows.map(function (s) {
+      var lbl = s.status === 'ok' ? 'Норма' : (s.status === 'warn' ? 'Внимание' : 'Авария');
+      return '<tr class="clickable" data-sec="' + s.id + '"><td>' + s.code + '</td><td>' + s.name + '</td><td>' + s.pressure.toFixed(1) + ' МПа</td><td>' + s.temp + ' °C</td><td><span class="pill ' + s.status + '">' + lbl + '</span></td><td><button class="btn small" type="button">Открыть</button></td></tr>';
+    }).join('');
+    tb.querySelectorAll('tr[data-sec]').forEach(function (tr) {
+      tr.addEventListener('click', function () {
+        state.currentSection = Number(tr.getAttribute('data-sec'));
+        logEvent('button_click', 'section', String(state.currentSection), 'success');
+        showScreen('F6');
+      });
+    });
+  }
+  document.getElementById('f2Apply').addEventListener('click', function () {
+    logEvent('button_click', 'filter', 'sections', 'success', { search: document.getElementById('f2Search').value.trim(), status: document.getElementById('f2Status').value });
+    renderSections(); checkGoal();
+  });
+
+  function renderCatalog() {
+    var sec = document.getElementById('f3Section').value;
+    var list = SECTIONS.filter(function (s) { return !sec || String(s.id) === sec; });
+    document.querySelector('#catalogTable tbody').innerHTML = list.map(function (s) {
+      return '<tr><td>DS-' + s.id + '</td><td>' + s.name + '</td><td>давление / температура / расход</td><td>последние сутки</td><td><span class="pill ok">Готов</span></td></tr>';
+    }).join('');
+  }
+  document.getElementById('f3Apply').addEventListener('click', function () {
+    var secVal = document.getElementById('f3Section').value;
+    if (secVal) state.currentSection = Number(secVal);
+    logEvent('button_click', 'filter', 'catalog', 'success', { section: secVal || 'all' });
+    renderCatalog(); toast('Данные найдены');
+  });
+  document.getElementById('f3ToAnalysis').addEventListener('click', function () {
+    var secVal = document.getElementById('f3Section').value;
+    if (secVal) state.currentSection = Number(secVal);
+    showScreen('F6');
+  });
+
+  document.getElementById('manualForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var sec = document.getElementById('manSection'), met = document.getElementById('manMetric'), val = document.getElementById('manValue'), tm = document.getElementById('manTime');
+    [sec, met, val, tm].forEach(function (el) { el.classList.remove('invalid'); });
+    var errors = [];
+    if (!sec.value) { sec.classList.add('invalid'); errors.push('Участок'); }
+    if (!met.value) { met.classList.add('invalid'); errors.push('Показатель'); }
+    if (!val.value) { val.classList.add('invalid'); errors.push('Значение'); }
+    if (!tm.value.trim()) { tm.classList.add('invalid'); errors.push('Время'); }
+    if (errors.length) {
+      logEvent('form_error', 'manual_record', 'new', 'failure', { fields: errors });
+      toast('Заполните обязательные поля: ' + errors.join(', '));
+      return;
+    }
+    state.manualRecords.push({ section: sec.options[sec.selectedIndex].text, metric: met.options[met.selectedIndex].text, value: val.value, time: tm.value.trim(), status: 'Проверено' });
+    logEvent('button_click', 'manual_record', 'save', 'success', { section: sec.value, metric: met.value, value: val.value, time: tm.value.trim() });
+    renderManualRecords(); toast('Запись сохранена и проверена'); checkGoal();
+  });
+  document.getElementById('manCancel').addEventListener('click', function () { document.getElementById('manualForm').reset(); });
+  function renderManualRecords() {
+    var tb = document.querySelector('#manualTable tbody');
+    tb.innerHTML = state.manualRecords.length
+      ? state.manualRecords.map(function (r) { return '<tr><td>' + r.section + '</td><td>' + r.metric + '</td><td>' + r.value + '</td><td>' + r.time + '</td><td><span class="pill ok">' + r.status + '</span></td></tr>'; }).join('')
+      : '<tr><td colspan="5" class="muted">Записей нет</td></tr>';
+  }
+
+  document.getElementById('f5Check').addEventListener('click', function () { toast('Проверка выполнена'); });
+  document.getElementById('f5Process').addEventListener('click', function () { toast('Обработка запущена'); });
+
+  function renderHistory() {
+    var sec = document.getElementById('f6Section').value;
+    document.querySelector('#f6History tbody').innerHTML = (HISTORY[sec] || []).map(function (row) {
+      return '<tr>' + row.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>';
+    }).join('');
+  }
+  document.getElementById('f6Section').addEventListener('change', function (e) { state.currentSection = Number(e.target.value); renderHistory(); });
+  document.getElementById('f6BuildChart').addEventListener('click', function () {
+    var sec = document.getElementById('f6Section').value, met = document.getElementById('f6Metric');
+    document.getElementById('f6ChartArea').innerHTML = '<div style="background:#eff6ff;border:1px dashed #93c5fd;border-radius:8px;padding:20px;text-align:center;color:#1e40af;font-weight:600;">График показателя «' + met.options[met.selectedIndex].text + '» для участка №' + sec + ' построен</div>';
+    logEvent('button_click', 'chart', 'build', 'success', { section: sec, metric: met.value });
+    toast('График построен'); checkGoal();
+  });
+  document.getElementById('f6Compare').addEventListener('click', function () {
+    var p1 = document.getElementById('f6P1').value, p2 = document.getElementById('f6P2').value;
+    if (!p1 || !p2) { logEvent('form_error', 'chart', 'compare', 'failure', { reason: 'empty_period' }); toast('Укажите оба периода для сравнения'); return; }
+    state.comparedPeriods = true;
+    document.getElementById('f6ChartArea').innerHTML = '<div style="background:#ecfdf5;border:1px dashed #6ee7b7;border-radius:8px;padding:20px;text-align:center;color:#065f46;font-weight:600;">Сравнительная диаграмма: ' + p1 + ' / ' + p2 + '</div>';
+    logEvent('button_click', 'chart', 'compare', 'success', { p1: p1, p2: p2 });
+    toast('Сравнение построено'); checkGoal();
+  });
+  document.getElementById('f6CreateReport').addEventListener('click', function () {
+    var sec = document.getElementById('f6Section').value;
+    var secObj = SECTIONS.find(function (s) { return String(s.id) === sec; }) || SECTIONS[0];
+    confirmModal('Формирование отчёта', 'Сформировать отчёт по участку «' + secObj.name + '»?').then(function (ok) {
+      if (!ok) return;
+      var rep = { id: 'R-' + String(state.reports.length + 1).padStart(3, '0'), date: new Date().toISOString().slice(0, 10), sectionId: secObj.id, sectionName: secObj.name, metrics: ['давление', 'температура'], status: 'Сохранён', seeded: false };
+      state.reports.push(rep); state.currentReport = rep.id;
+      logEvent('report_generate', 'report', rep.id, 'success', { sectionId: secObj.id });
+      toast('Отчёт ' + rep.id + ' сформирован'); checkGoal();
+    });
+  });
+
+  function renderDeviations() {
+    document.querySelector('#deviationsTable tbody').innerHTML = SECTIONS.filter(function (s) { return s.status !== 'ok'; }).map(function (s) {
+      return '<tr><td>' + s.name + '</td><td>давление</td><td>' + s.pressure.toFixed(1) + ' МПа</td><td><span class="pill ' + s.status + '">' + s.status + '</span></td><td><button class="btn small" type="button" data-prefill="' + s.id + '">Замечание</button></td></tr>';
+    }).join('');
+    document.querySelectorAll('[data-prefill]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.getElementById('remSection').value = b.getAttribute('data-prefill');
+        document.getElementById('remMetric').value = 'давление';
+        document.getElementById('remComment').focus();
+      });
+    });
+    renderRemarks();
+  }
+  document.getElementById('remarkForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var sec = document.getElementById('remSection'), met = document.getElementById('remMetric'), com = document.getElementById('remComment');
+    [sec, met, com].forEach(function (el) { el.classList.remove('invalid'); });
+    var errors = [];
+    if (!sec.value) { sec.classList.add('invalid'); errors.push('Участок'); }
+    if (!met.value.trim()) { met.classList.add('invalid'); errors.push('Показатель'); }
+    if (!com.value.trim()) { com.classList.add('invalid'); errors.push('Комментарий'); }
+    if (errors.length) { logEvent('form_error', 'remark', 'new', 'failure', { fields: errors }); toast('Заполните: ' + errors.join(', ')); return; }
+    state.remarks.push({ section: sec.options[sec.selectedIndex].text, metric: met.value.trim(), comment: com.value.trim(), author: state.role });
+    logEvent('button_click', 'remark', 'save', 'success', { section: sec.value, metric: met.value.trim() });
+    renderRemarks(); document.getElementById('remarkForm').reset(); toast('Замечание сохранено'); checkGoal();
+  });
+  function renderRemarks() {
+    var tb = document.querySelector('#remarksTable tbody');
+    tb.innerHTML = state.remarks.length
+      ? state.remarks.map(function (r) { return '<tr><td>' + r.section + '</td><td>' + r.metric + '</td><td>' + r.comment + '</td><td>' + r.author + '</td></tr>'; }).join('')
+      : '<tr><td colspan="4" class="muted">Замечаний нет</td></tr>';
+  }
+
+  function renderReports() {
+    var tb = document.querySelector('#reportsTable tbody');
+    tb.innerHTML = state.reports.map(function (r) {
+      return '<tr class="clickable" data-rep="' + r.id + '"><td>' + r.id + '</td><td>' + r.date + '</td><td>' + r.sectionName + '</td><td>' + r.metrics.join(', ') + '</td><td><span class="pill ok">' + r.status + '</span></td><td><button class="btn small" type="button">Открыть</button></td></tr>';
+    }).join('');
+    tb.querySelectorAll('[data-rep]').forEach(function (tr) {
+      tr.addEventListener('click', function () {
+        state.currentReport = tr.getAttribute('data-rep');
+        logEvent('button_click', 'report', 'open_' + state.currentReport, 'success');
+        showScreen('F9');
+      });
+    });
+  }
+  document.getElementById('f8CreateReport').addEventListener('click', function () { showScreen('F6'); });
+
+  function renderReportCard() {
+    var r = state.reports.find(function (x) { return x.id === state.currentReport; }) || state.reports[0];
+    if (!r) { showScreen('F8'); return; }
+    state.currentReport = r.id;
+    document.getElementById('f9Title').textContent = 'Карточка отчёта ' + r.id;
+    document.getElementById('f9Body').innerHTML =
+      '<tr><th>Код</th><td>' + r.id + '</td></tr>' +
+      '<tr><th>Дата</th><td>' + r.date + '</td></tr>' +
+      '<tr><th>Участок</th><td>' + r.sectionName + '</td></tr>' +
+      '<tr><th>Показатели</th><td>' + r.metrics.join(', ') + '</td></tr>' +
+      '<tr><th>Статус</th><td><span class="pill ok">' + r.status + '</span></td></tr>';
+  }
+  document.getElementById('f9Export').addEventListener('click', function () {
+    var r = state.reports.find(function (x) { return x.id === state.currentReport; }) || state.reports[0];
+    if (!r) return;
+    downloadFile(r.id + '.txt', 'Отчёт ' + r.id + '\nУчасток: ' + r.sectionName + '\nДата: ' + r.date, 'text/plain;charset=utf-8');
+    state.exportedReport = true;
+    logEvent('report_export', 'report', r.id, 'success', { report: r.id });
+    toast('Отчёт ' + r.id + ' выгружен'); checkGoal();
+  });
+
+  function renderNotifications() {
+    var tb = document.querySelector('#notificationsTable tbody');
+    if (!state.notifications.length) { tb.innerHTML = '<tr><td colspan="4" class="muted">Нет активных уведомлений</td></tr>'; return; }
+    tb.innerHTML = state.notifications.map(function (n, idx) {
+      return '<tr data-idx="' + idx + '"><td>' + n.time + '</td><td>' + n.text + '</td><td><span class="pill ' + n.level + '">' + n.level + '</span></td><td><button class="btn small secondary" type="button">Закрыть</button></td></tr>';
+    }).join('');
+    tb.querySelectorAll('tr').forEach(function (tr) {
+      var idx = Number(tr.getAttribute('data-idx'));
+      tr.querySelector('button').addEventListener('click', function () { state.notifications.splice(idx, 1); renderNotifications(); renderF1Notifications(); });
+    });
+  }
+
+  document.getElementById('settingsForm').addEventListener('submit', function (e) {
+    e.preventDefault(); logEvent('button_click', 'settings', 'save', 'success'); toast('Настройки сохранены');
+  });
+
+  function resetData() {
+    state.currentSection = null; state.currentReport = null; state.comparedPeriods = false; state.exportedReport = false;
+    state.reports = defaultReports(); state.manualRecords = []; state.remarks = []; state.notifications = defaultNotifications();
+    document.getElementById('f2Search').value = ''; document.getElementById('f2Status').value = '';
+    document.getElementById('f3Section').value = ''; document.getElementById('f3DateFrom').value = ''; document.getElementById('f3DateTo').value = '';
+    document.getElementById('f6Section').value = '1'; document.getElementById('f6Metric').value = 'pressure';
+    document.getElementById('f6P1').value = ''; document.getElementById('f6P2').value = ''; document.getElementById('f6ChartArea').innerHTML = '';
+    document.getElementById('manualForm').reset(); document.getElementById('remarkForm').reset();
+    renderF1Notifications(); renderSections(); renderCatalog(); renderManualRecords();
+    renderHistory(); renderDeviations(); renderReports(); renderNotifications();
+  }
+
+  document.getElementById('btnTopReset').addEventListener('click', function () {
+    confirmModal('Сброс данных', 'Вернуть прототип в исходное состояние?').then(function (ok) {
+      if (!ok) return; resetData(); showScreen(state.loggedIn ? 'F1' : 'F0'); toast('Данные сброшены');
+    });
+  });
+
+  const TASKS = {
+    T1: {
+      code: 'T1', short: 'Оперативный контроль', role: 'operator', goms: 32.22,
+      goal: 'Сценарий 1 (Оператор): откройте «Текущее состояние» (F2), найдите участок №3 «Южный», перейдите в «Отклонения» (F7) и сохраните замечание по давлению.',
+      check: function () { return state.remarks.length > 0; }
+    },
+    T2: {
+      code: 'T2', short: 'Ввод данных вручную', role: 'operator', goms: 24.32,
+      goal: 'Сценарий 2 (Оператор): откройте «Ввод и правка» (F4), введите пропущенный показатель (участок, показатель, значение, время) и нажмите «Проверить и сохранить».',
+      check: function () { return state.manualRecords.length > 0; }
+    },
+    T3: {
+      code: 'T3', short: 'Анализ и отчёт', role: 'engineer', goms: 23.74,
+      goal: 'Сценарий 3 (Инженер): откройте «Каталог данных» (F3) или «Анализ» (F6), выберите участок №2 «Центральный», постройте график и сформируйте новый отчёт.',
+      check: function () { return state.reports.some(function (r) { return r.sectionId === 2 && !r.seeded; }); }
+    },
+    T4: {
+      code: 'T4', short: 'Сравнение периодов', role: 'engineer', goms: 23.64,
+      goal: 'Сценарий 4 (Инженер): на экране «Анализ» (F6) задайте «Период 1» и «Период 2» и нажмите «Сравнить периоды».',
+      check: function () { return state.comparedPeriods === true; }
+    },
+    T5: {
+      code: 'T5', short: 'Сводка и выгрузка отчёта', role: 'dispatcher', goms: 20.20,
+      goal: 'Сценарий 5 (Диспетчер): перейдите в «Отчёты» (F8), откройте карточку готового отчёта (F9) и нажмите «Выгрузить отчёт».',
+      check: function () { return state.exportedReport === true; }
+    }
+  };
+
+  document.getElementById('panelToggle').addEventListener('click', function () {
+    document.getElementById('testPanel').classList.toggle('hidden');
+  });
+
+  function updateTaskStrip() {
+    var textEl = document.getElementById('taskStripText');
+    var badgeEl = document.getElementById('seqBadge');
+    var seqBar = document.getElementById('seqProgressBar');
+    var seqGoal = document.getElementById('seqGoalInline');
+    var stopBtn = document.getElementById('btnStopSequence');
+    var skipBtn = document.getElementById('btnSkipScenario');
+
+    if (session.sequenceMode && session.active) {
+      badgeEl.classList.add('visible');
+      badgeEl.textContent = (session.sequenceIndex + 1) + '/' + TASK_ORDER.length;
+      seqBar.classList.add('visible');
+      stopBtn.classList.add('visible');
+      skipBtn.classList.add('visible');
+      document.querySelectorAll('#seqSteps .seq-step').forEach(function (el) {
+        var code = el.getAttribute('data-step');
+        var res = session.sequenceResults.find(function (r) { return r.task === code; });
+        el.classList.remove('active', 'done', 'skipped');
+        if (code === session.task) { el.classList.add('active'); el.textContent = code + ' ●'; }
+        else if (res && res.status === 'done') { el.classList.add('done'); el.textContent = code + ' (' + res.sec.toFixed(1) + 'с' + (res.seq ? ', SEQ=' + res.seq : '') + ')'; }
+        else if (res && res.status === 'skipped') { el.classList.add('skipped'); el.textContent = code + ' (проп.)'; }
+        else { el.textContent = code; }
+      });
+      if (session.task && TASKS[session.task]) {
+        textEl.textContent = session.task + ': ' + TASKS[session.task].short;
+        seqGoal.textContent = TASKS[session.task].goal;
+      }
+    } else {
+      badgeEl.classList.remove('visible');
+      seqBar.classList.remove('visible');
+      stopBtn.classList.remove('visible');
+      skipBtn.classList.remove('visible');
+      if (session.active && session.task && TASKS[session.task]) {
+        textEl.textContent = 'ЗАДАНИЕ ' + session.task + ': ' + TASKS[session.task].goal;
+      } else if (session.active) {
+        textEl.textContent = 'СЕАНС ' + session.id + ' (' + session.tester.code + ') — выберите задание или нажмите «Все сценарии».';
+      } else {
+        textEl.textContent = 'ЛР8 (F0–F11) + сценарии T1–T5 + анкеты SEQ, SUS(11), NPS, CES.';
+      }
+    }
+  }
+
+  function ensureSessionStarted() {
+    if (session.active) return;
+    session.id = 'S' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.floor(Math.random() * 900 + 100);
+    var code = document.getElementById('topTesterCode').value.trim() || document.getElementById('testerCode').value.trim() || 'И-01';
+    document.getElementById('topTesterCode').value = code;
+    document.getElementById('testerCode').value = code;
+    session.tester = { code: code, skill: document.getElementById('testerSkill').value, exp: document.getElementById('testerExp').value };
+    session.active = true; session.task = null; session.taskStartedAtIso = null;
+    resetAllTimers();
+    document.getElementById('regBlock').style.display = 'none';
+    document.getElementById('taskBlock').style.display = 'block';
+    logEvent('session_start', 'session', session.id, 'success', Object.assign({}, session.tester));
+  }
+
+  function launchScenario(code) {
+    if (session.nextTransitionTimer) { clearTimeout(session.nextTransitionTimer); session.nextTransitionTimer = null; }
+    var t = TASKS[code];
+    if (!t) return;
+    session.task = code; session.taskStartedAtIso = nowIso();
+    document.getElementById('taskSelect').value = code;
+
+    resetData();
+    state.role = t.role;
+    applyRole();
+
+    if (session.requireLoginEach) {
+      state.loggedIn = false;
+      document.getElementById('appHeader').style.display = 'none';
+      document.getElementById('mainNav').style.display = 'none';
+    }
+
+    document.getElementById('taskGoalText').textContent = t.goal;
+    document.getElementById('taskStatus').textContent = 'Выполняется...';
+    resetAndStartScenarioTimer(code);
+
+    logEvent('task_start', 'task', code, 'success', {
+      goal: t.goal, role: t.role, goms_sec: t.goms,
+      sequence_step: session.sequenceMode ? (session.sequenceIndex + 1) : null
+    });
+
+    if (!state.loggedIn) {
+      document.getElementById('loginRole').value = t.role;
+      document.getElementById('loginUser').value = t.role;
+      document.getElementById('loginPass').value = 'demo';
+      showScreen('F0', { silent: true });
+      toast('Сценарий ' + code + ': войдите под ролью «' + t.role + '» и выполните задание', 2800);
+    } else {
+      showScreen('F1', { silent: true });
+      toast('Старт ' + code + ' — таймер обнулён! (' + t.short + ')', 2600);
+    }
+    updateTaskStrip();
+  }
+
+  function startAllScenariosSequence() {
+    if (session.nextTransitionTimer) { clearTimeout(session.nextTransitionTimer); session.nextTransitionTimer = null; }
+    if (session.active && session.task) stopScenarioTimer();
+    if (!session.active) ensureSessionStarted();
+    else resetAllTimers();
+
+    session.sequenceMode = true; session.sequenceIndex = 0; session.sequenceResults = [];
+    logEvent('sequence_start', 'sequence', 'T1-T5', 'success', {
+      order: TASK_ORDER.slice(), tester: session.tester ? session.tester.code : null, require_login_each: session.requireLoginEach
+    });
+    launchScenario(TASK_ORDER[0]);
+  }
+
+  function advanceSequenceOrFinish() {
+    if (!session.sequenceMode) return;
+    if (session.sequenceIndex + 1 < TASK_ORDER.length) {
+      session.sequenceIndex += 1;
+      var nextCode = TASK_ORDER[session.sequenceIndex];
+      document.getElementById('taskStatus').textContent = 'Переход к ' + nextCode + '...';
+      launchScenario(nextCode);
+    } else {
+      var totalSec = Number((timerState.totalAccumulatedMs / 1000).toFixed(2));
+      var testerCode = session.tester ? session.tester.code : 'И-01';
+      logEvent('sequence_end', 'sequence', 'T1-T5', 'success', { total_sec: totalSec, results: session.sequenceResults.slice() });
+      var resultsCopy = session.sequenceResults.slice();
+      session.sequenceMode = false; session.task = null; session.taskStartedAtIso = null;
+      finishSessionInternal(true);
+
+      openFinalSurveyModal(function (surveyData) {
+        showSequenceSummaryModal(testerCode, resultsCopy, totalSec, surveyData);
+      });
+    }
+  }
+
+  function showSequenceSummaryModal(testerCode, results, totalSec, surveyData) {
+    var rows = results.map(function (r) {
+      var goms = TASKS[r.task].goms;
+      var diff = r.status === 'done' ? (r.sec - goms) : null;
+      var diffStr = diff === null ? '—' : ((diff >= 0 ? '+' : '') + diff.toFixed(2) + ' с');
+      var seqStr = r.seq ? (r.seq + ' / 7') : '—';
+      var badge = r.status === 'done' ? '<span class="pill ok">Выполнен</span>' : '<span class="pill warn">Пропущен</span>';
+      return '<tr><td><strong>' + r.task + '</strong> — ' + TASKS[r.task].short + '</td><td>' + (r.status === 'done' ? r.sec.toFixed(2) + ' с' : '—') + '</td><td>' + goms.toFixed(2) + ' с</td><td>' + diffStr + '</td><td><strong>' + seqStr + '</strong></td><td>' + badge + '</td></tr>';
+    }).join('');
+
+    var surveyHtml = surveyData
+      ? '<div class="stats-summary-grid" style="margin-bottom:14px;">' +
+          '<div class="stats-chip"><div class="k">Балл SUS (0–100)</div><div class="v">' + surveyData.sus_score + '</div><div class="muted">' + surveyData.sus_grade + '</div></div>' +
+          '<div class="stats-chip"><div class="k">Контроль п.3 / п.11</div><div class="v">' + surveyData.q3_score + ' / ' + surveyData.q11_score + '</div><div class="muted">Расхождение Δ = ' + surveyData.q3_q11_diff + '</div></div>' +
+          '<div class="stats-chip"><div class="k">Оценка NPS (0–10)</div><div class="v">' + surveyData.nps_score + '</div></div>' +
+          '<div class="stats-chip"><div class="k">Оценка CES (1–7)</div><div class="v">' + surveyData.ces_score + '</div></div>' +
+        '</div>'
+      : '';
+
+    var nextCode = incrementTesterCode(testerCode);
+    var html =
+      '<p style="margin-bottom:12px;">Испытуемый <strong>' + testerCode + '</strong> завершил все сценарии T1–T5 и анкеты SEQ, SUS (11 пунктов), NPS, CES.</p>' +
+      surveyHtml +
+      '<table class="data log-table" style="margin-bottom:16px;">' +
+        '<thead><tr><th>Сценарий</th><th>Факт. время</th><th>GOMS</th><th>Отклонение</th><th>SEQ</th><th>Статус</th></tr></thead>' +
+        '<tbody>' + rows + '</tbody>' +
+        '<tfoot><tr><th>Итого по прогону</th><th>' + totalSec.toFixed(2) + ' с</th><th>124.12 с</th><th></th><th></th><th></th></tr></tfoot>' +
+      '</table>' +
+      '<div class="actions-row" style="margin-top:0;">' +
+        '<button class="btn small success" type="button" id="btnNextTester">Следующий испытуемый (' + nextCode + ')</button>' +
+        '<button class="btn small" type="button" id="btnSummaryStats">Статистика</button>' +
+        '<button class="btn small secondary" type="button" id="btnSummaryLog">Журнал событий</button>' +
+      '</div>';
+
+    openCustomModal('Прогон T1–T5 и анкетирование завершены (' + testerCode + ')', html, true);
+    document.getElementById('btnNextTester').addEventListener('click', function () {
+      document.getElementById('topTesterCode').value = nextCode;
+      document.getElementById('testerCode').value = nextCode;
+      document.getElementById('modalBackdrop').classList.remove('visible');
+      resetData(); resetAllTimers();
+      state.loggedIn = false;
+      document.getElementById('appHeader').style.display = 'none';
+      document.getElementById('mainNav').style.display = 'none';
+      showScreen('F0', { silent: true });
+      toast('Готово для испытуемого ' + nextCode + '. Нажмите «▶ Все сценарии (T1–T5)»');
+    });
+    document.getElementById('btnSummaryStats').addEventListener('click', showStatsModal);
+    document.getElementById('btnSummaryLog').addEventListener('click', showLogModal);
+  }
+
+  function finishSessionInternal(silentToast) {
+    if (session.nextTransitionTimer) { clearTimeout(session.nextTransitionTimer); session.nextTransitionTimer = null; }
+    stopScenarioTimer();
+    if (session.active) {
+      logEvent('session_end', 'session', session.id, 'success', { total_elapsed_sec: Number((timerState.totalAccumulatedMs / 1000).toFixed(2)) });
+    }
+    session.active = false; session.sequenceMode = false; session.sequenceIndex = -1;
+    session.task = null; session.tester = null; session.id = null; session.taskStartedAtIso = null;
+    document.getElementById('regBlock').style.display = 'block';
+    document.getElementById('taskBlock').style.display = 'none';
+    document.getElementById('taskStatus').textContent = 'Ожидание запуска';
+    document.getElementById('taskGoalText').textContent = '—';
+    updateTaskStrip();
+    if (!silentToast) toast('Сеанс завершён');
+  }
+
+  document.getElementById('btnRunAllScenarios').addEventListener('click', startAllScenariosSequence);
+  document.getElementById('panelRunAll').addEventListener('click', startAllScenariosSequence);
+  document.getElementById('panelRunAllActive').addEventListener('click', startAllScenariosSequence);
+
+  document.getElementById('btnSkipScenario').addEventListener('click', function () {
+    if (!session.sequenceMode || !session.task) return;
+    var elapsedMs = stopScenarioTimer();
+    var code = session.task;
+    logEvent('task_skip', 'task', code, 'skipped', { duration_ms: elapsedMs, duration_sec: Number((elapsedMs / 1000).toFixed(2)) });
+    logEvent('task_end', 'task', code, 'skipped', { duration_ms: elapsedMs });
+    session.sequenceResults.push({ task: code, sec: Number((elapsedMs / 1000).toFixed(2)), seq: null, status: 'skipped' });
+    session.task = null;
+    updateTaskStrip();
+    toast('Сценарий ' + code + ' пропущен');
+    advanceSequenceOrFinish();
+  });
+
+  document.getElementById('btnStopSequence').addEventListener('click', function () {
+    if (!session.sequenceMode) return;
+    confirmModal('Остановка прогона', 'Остановить последовательное выполнение сценариев?').then(function (ok) {
+      if (!ok) return;
+      var elapsedMs = stopScenarioTimer();
+      if (session.task) logEvent('task_end', 'task', session.task, 'cancelled', { duration_ms: elapsedMs });
+      logEvent('sequence_end', 'sequence', 'T1-T5', 'cancelled', { completed: session.sequenceResults.length });
+      finishSessionInternal(false);
+    });
+  });
+
+  document.getElementById('startSession').addEventListener('click', function () {
+    ensureSessionStarted(); resetData(); showScreen(state.loggedIn ? 'F1' : 'F0', { silent: true }); updateTaskStrip(); toast('Сеанс ' + session.id + ' начат');
+  });
+
+  document.getElementById('startTask').addEventListener('click', function () {
+    if (!session.active) { toast('Сначала начните сеанс'); return; }
+    session.sequenceMode = false;
+    launchScenario(document.getElementById('taskSelect').value);
+  });
+
+  document.getElementById('endTask').addEventListener('click', function () {
+    if (!session.task) { toast('Задание не запущено'); return; }
+    var elapsedMs = stopScenarioTimer();
+    var code = session.task;
+    logEvent('task_end', 'task', code, 'cancelled', { duration_ms: elapsedMs, duration_sec: Number((elapsedMs / 1000).toFixed(2)) });
+    session.task = null; session.taskStartedAtIso = null;
+    document.getElementById('taskStatus').textContent = 'Завершено вручную (' + (elapsedMs / 1000).toFixed(2) + ' с)';
+    updateTaskStrip();
+  });
+
+  document.getElementById('finishSession').addEventListener('click', function () { finishSessionInternal(false); });
+
+  function checkGoal() {
+    try {
+      if (!session.active || !session.task) return;
+      var code = session.task;
+      var t = TASKS[code];
+      if (!t || !t.check()) return;
+      var already = log.some(function (r) {
+        return r.action === 'goal_reached' && r.context && r.context.session_id === session.id && r.context.task_id === code && r.timestamp >= session.taskStartedAtIso;
+      });
+      if (already) return;
+
+      var elapsedMs = stopScenarioTimer();
+      var elapsedSec = Number((elapsedMs / 1000).toFixed(2));
+      logEvent('goal_reached', 'task', code, 'success', {
+        duration_ms: elapsedMs, duration_sec: elapsedSec, goms_sec: t.goms, diff_sec: Number((elapsedSec - t.goms).toFixed(2))
+      }, { duration_ms: elapsedMs, duration_sec: elapsedSec, goms_sec: t.goms });
+      logEvent('task_end', 'task', code, 'success', { duration_ms: elapsedMs, duration_sec: elapsedSec });
+      document.getElementById('taskStatus').textContent = 'Цель достигнута ✔ (' + elapsedSec.toFixed(2) + ' с)';
+      session.task = null;
+      updateTaskStrip();
+
+      openSeqModal(code, elapsedSec).then(function (seqRes) {
+        if (session.sequenceMode) {
+          session.sequenceResults.push({ task: code, sec: elapsedSec, seq: seqRes.score, status: 'done' });
+          updateTaskStrip();
+          advanceSequenceOrFinish();
+        } else {
+          toast('✔ ' + code + ' выполнен за ' + elapsedSec.toFixed(2) + ' с (SEQ = ' + seqRes.score + '/7)', 2800);
+        }
+      });
+    } catch (err) { console.error('checkGoal error:', err); }
+  }
+
+  document.getElementById('btnTopOpenLog').addEventListener('click', showLogModal);
+  function showLogModal() {
+    var testers = Array.from(new Set(log.map(function (r) { return r.actor_id; }))).sort();
+    var filterOptions = '<option value="">Все испытуемые</option>' + testers.map(function (t) { return '<option value="' + t + '">' + t + '</option>'; }).join('');
+    var html =
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">' +
+        '<select id="logFilterTester" style="height:32px;font-size:12px;">' + filterOptions + '</select>' +
+        '<select id="logFilterTask" style="height:32px;font-size:12px;"><option value="">Все сценарии</option><option value="T1">T1</option><option value="T2">T2</option><option value="T3">T3</option><option value="T4">T4</option><option value="T5">T5</option></select>' +
+        '<span class="muted" id="logCountInfo"></span>' +
+      '</div>' +
+      '<div style="max-height:50vh;overflow:auto;margin-bottom:16px;border:1px solid #e2e8f0;border-radius:8px;">' +
+        '<table class="data log-table"><thead><tr><th>timestamp</th><th>исп.</th><th>роль</th><th>action</th><th>object</th><th>outcome</th><th>task</th><th>таймер, с</th><th>screen</th></tr></thead><tbody id="logModalTbody"></tbody></table>' +
+      '</div>' +
+      '<div class="actions-row" style="margin-top:0;">' +
+        '<button class="btn small" type="button" id="logExportCsv">Выгрузить CSV</button>' +
+        '<button class="btn small secondary" type="button" id="logExportJsonl">Выгрузить JSONL</button>' +
+        '<button class="btn small secondary" type="button" id="logExportTxt">Выгрузить PLAIN TEXT</button>' +
+        '<button class="btn small danger" type="button" id="logClear">Очистить журнал</button>' +
+      '</div>';
+    openCustomModal('Журнал событий (всего: ' + log.length + ')', html, true);
+
+    function renderLogRows() {
+      var ft = document.getElementById('logFilterTester').value;
+      var fk = document.getElementById('logFilterTask').value;
+      var filtered = log.filter(function (r) {
+        if (ft && r.actor_id !== ft) return false;
+        if (fk && (!r.context || r.context.task_id !== fk)) return false;
+        return true;
+      });
+      document.getElementById('logCountInfo').textContent = 'Показано: ' + Math.min(filtered.length, 300) + ' из ' + filtered.length;
+      document.getElementById('logModalTbody').innerHTML = filtered.slice(-300).reverse().map(function (r) {
+        var tSec = (r.scenario_elapsed_sec != null) ? r.scenario_elapsed_sec.toFixed(2) : '—';
+        return '<tr><td>' + r.timestamp.slice(11, 23) + '</td><td>' + r.actor_id + '</td><td>' + r.actor_role + '</td><td><strong>' + r.action + '</strong></td><td>' + (r.object_type || '') + (r.object_id ? ':' + r.object_id : '') + '</td><td>' + r.outcome + '</td><td>' + ((r.context && r.context.task_id) || '') + '</td><td>' + tSec + '</td><td>' + ((r.context && r.context.screen) || '') + '</td></tr>';
+      }).join('') || '<tr><td colspan="9" class="muted">Событий нет</td></tr>';
+    }
+    renderLogRows();
+    document.getElementById('logFilterTester').addEventListener('change', renderLogRows);
+    document.getElementById('logFilterTask').addEventListener('change', renderLogRows);
+    document.getElementById('logExportCsv').addEventListener('click', function () {
+      var header = ['timestamp','actor_id','actor_role','action','object_type','object_id','outcome','scenario_elapsed_ms','scenario_elapsed_sec','total_elapsed_ms','total_elapsed_sec','changes','context'];
+      var lines = [header.join(';')].concat(log.map(function (r) {
+        return [r.timestamp, r.actor_id, r.actor_role, r.action, r.object_type || '', r.object_id || '', r.outcome, r.scenario_elapsed_ms != null ? r.scenario_elapsed_ms : '', r.scenario_elapsed_sec != null ? String(r.scenario_elapsed_sec).replace('.', ',') : '', r.total_elapsed_ms != null ? r.total_elapsed_ms : '', r.total_elapsed_sec != null ? String(r.total_elapsed_sec).replace('.', ',') : '', r.changes ? JSON.stringify(r.changes).replace(/;/g, ',') : '', JSON.stringify(r.context).replace(/;/g, ',')].join(';');
+      }));
+      downloadFile('lr8_scenario_log.csv', '\uFEFF' + lines.join('\n'), 'text/csv;charset=utf-8');
+    });
+    document.getElementById('logExportJsonl').addEventListener('click', function () {
+      downloadFile('lr8_scenario_log.jsonl', log.map(function (r) { return JSON.stringify(r); }).join('\n'), 'application/x-ndjson;charset=utf-8');
+    });
+    document.getElementById('logExportTxt').addEventListener('click', function () {
+      var text = log.map(function (r) {
+        return [r.timestamp, r.actor_id, r.actor_role, r.action, (r.object_type || '-') + (r.object_id ? ':' + r.object_id : ''), r.outcome, 'task=' + ((r.context && r.context.task_id) || '-'), 'timer=' + (r.scenario_elapsed_sec != null ? r.scenario_elapsed_sec.toFixed(2) + 's' : '-'), 'screen=' + ((r.context && r.context.screen) || '-')].join('\t');
+      }).join('\n');
+      downloadFile('lr8_scenario_log.txt', text, 'text/plain;charset=utf-8');
+    });
+    document.getElementById('logClear').addEventListener('click', function () {
+      confirmModal('Очистка журнала', 'Удалить все записи журнала сценариев и анкет?').then(function (ok) {
+        if (!ok) return;
+        log = []; try { localStorage.setItem(LOG_KEY, '[]'); } catch (e) {}
+        document.getElementById('modalBackdrop').classList.remove('visible');
+        toast('Журнал очищен');
+      });
+    });
+  }
+
+  function collectTaskTimings() {
+    var byTask = { T1: [], T2: [], T3: [], T4: [], T5: [] };
+    var latestMap = {};
+    log.forEach(function (r) {
+      if (r.action === 'goal_reached' && r.context && r.context.task_id && byTask[r.context.task_id]) {
+        var durMs = r.context.duration_ms != null ? r.context.duration_ms : r.scenario_elapsed_ms;
+        if (durMs != null && durMs >= 0) {
+          latestMap[r.actor_id + '__' + r.context.task_id] = {
+            actor_id: r.actor_id, task_id: r.context.task_id, sec: Number((durMs / 1000).toFixed(2))
+          };
+        }
+      }
+    });
+    Object.keys(latestMap).forEach(function (k) { byTask[latestMap[k].task_id].push(latestMap[k]); });
+    TASK_ORDER.forEach(function (t) { byTask[t].sort(function (a, b) { return a.actor_id.localeCompare(b.actor_id, 'ru', { numeric: true }); }); });
+    return byTask;
+  }
+
+  function collectSurveyMetrics() {
+    var seqByTask = { T1: [], T2: [], T3: [], T4: [], T5: [] };
+    var seqMap = {};
+    var finalMap = {};
+
+    log.forEach(function (r) {
+      if (r.action === 'seq_answer' && r.changes && r.changes.task && seqByTask[r.changes.task]) {
+        seqMap[r.actor_id + '__' + r.changes.task] = r.changes.seq_score;
+      }
+      if (r.action === 'survey_submit' && r.changes) {
+        finalMap[r.actor_id] = r.changes;
+      }
+    });
+
+    Object.keys(seqMap).forEach(function (k) {
+      var task = k.split('__')[1];
+      if (seqByTask[task]) seqByTask[task].push(seqMap[k]);
+    });
+
+    var finals = Object.values(finalMap);
+    var susAvg = finals.length ? Number((finals.reduce(function (s, x) { return s + x.sus_score; }, 0) / finals.length).toFixed(1)) : null;
+    var npsAvg = finals.length ? Number((finals.reduce(function (s, x) { return s + x.nps_score; }, 0) / finals.length).toFixed(1)) : null;
+    var cesAvg = finals.length ? Number((finals.reduce(function (s, x) { return s + x.ces_score; }, 0) / finals.length).toFixed(2)) : null;
+    var twinDiffAvg = finals.length
+      ? Number((finals.reduce(function (s, x) {
+          var d = x.q3_q11_diff != null ? x.q3_q11_diff : (x.q3_score != null && x.q11_score != null ? Math.abs(x.q3_score - x.q11_score) : 0);
+          return s + d;
+        }, 0) / finals.length).toFixed(2))
+      : null;
+
+    return { seqByTask: seqByTask, finals: finals, susAvg: susAvg, npsAvg: npsAvg, cesAvg: cesAvg, twinDiffAvg: twinDiffAvg };
+  }
+
+  function calcStats(values, goms) {
+    var n = values.length;
+    if (n === 0) return { n: 0, goms: goms };
+    var mean = values.reduce(function (a, b) { return a + b; }, 0) / n;
+    if (n < 2) return { n: n, goms: goms, mean: mean, s: null, tObs: null, tCrit: null, ciLow: null, ciHigh: null, h0: null };
+    var s2 = values.reduce(function (acc, x) { return acc + Math.pow(x - mean, 2); }, 0) / (n - 1);
+    var s = Math.sqrt(s2);
+    var tCrit = getTCrit(n - 1);
+    var se = s / Math.sqrt(n);
+    var tObs = se > 0 ? (mean - goms) / se : 0;
+    return { n: n, goms: goms, mean: mean, s: s, tObs: tObs, tCrit: tCrit, ciLow: mean - tCrit * se, ciHigh: mean + tCrit * se, h0: Math.abs(tObs) < tCrit };
+  }
+
+  document.getElementById('btnTopOpenStats').addEventListener('click', showStatsModal);
+  function showStatsModal() {
+    var byTask = collectTaskTimings();
+    var surveys = collectSurveyMetrics();
+    var allTesters = Array.from(new Set(TASK_ORDER.reduce(function (acc, t) {
+      return acc.concat(byTask[t].map(function (x) { return x.actor_id; }));
+    }, []))).sort(function (a, b) { return a.localeCompare(b, 'ru', { numeric: true }); });
+
+    var summaryRows = TASK_ORDER.map(function (t) {
+      var st = calcStats(byTask[t].map(function (x) { return x.sec; }), TASKS[t].goms);
+      var seqArr = surveys.seqByTask[t];
+      var seqMean = seqArr.length ? (seqArr.reduce(function (a, b) { return a + b; }, 0) / seqArr.length).toFixed(2) + ' / 7' : '—';
+      var verdict = st.n < 2 ? '<span class="muted">Нужно ≥ 2 исп.</span>' : (st.h0 ? '<span class="pill ok">H₀ принята</span>' : '<span class="pill warn">H₀ отвергнута</span>');
+      return '<tr><td><strong>' + t + '</strong></td><td>' + st.n + '</td><td>' + st.goms.toFixed(2) + '</td><td>' + (st.mean != null ? st.mean.toFixed(2) : '—') + '</td><td>' + (st.s != null ? st.s.toFixed(2) : '—') + '</td><td>' + (st.tObs != null ? st.tObs.toFixed(3) : '—') + '</td><td>' + (st.tCrit != null ? st.tCrit.toFixed(3) : '—') + '</td><td>' + (st.ciLow != null ? ('[' + st.ciLow.toFixed(2) + '; ' + st.ciHigh.toFixed(2) + ']') : '—') + '</td><td><strong>' + seqMean + '</strong></td><td>' + verdict + '</td></tr>';
+    }).join('');
+
+    var rawMatrixHeader = '<th>Сценарий</th>' + (allTesters.length ? allTesters.map(function (id) { return '<th>' + id + '</th>'; }).join('') : '<th>Нет данных</th>');
+    var rawMatrixRows = TASK_ORDER.map(function (t) {
+      var map = {}; byTask[t].forEach(function (x) { map[x.actor_id] = x.sec; });
+      var cells = allTesters.length ? allTesters.map(function (id) { return '<td>' + (map[id] != null ? map[id].toFixed(2) + ' с' : '—') + '</td>'; }).join('') : '<td class="muted">—</td>';
+      return '<tr><td><strong>' + t + '</strong></td>' + cells + '</tr>';
+    }).join('');
+
+    var finalSurveysHtml = surveys.finals.length
+      ? '<table class="data log-table" style="margin-bottom:16px;"><thead><tr><th>Испытуемый</th><th>SUS (0–100)</th><th>П.3 / П.11 (Δ)</th><th>NPS (0–10)</th><th>CES (1–7)</th><th>Комментарий</th></tr></thead><tbody>' +
+          surveys.finals.map(function (f) {
+            var q3 = f.q3_score != null ? f.q3_score : '—';
+            var q11 = f.q11_score != null ? f.q11_score : '—';
+            var diff = f.q3_q11_diff != null ? f.q3_q11_diff : '—';
+            return '<tr><td><strong>' + f.tester + '</strong></td><td><strong>' + f.sus_score + '</strong> (' + f.sus_grade + ')</td><td>' + q3 + ' / ' + q11 + ' (Δ=' + diff + ')</td><td>' + f.nps_score + '</td><td>' + f.ces_score + '</td><td>' + (f.comment || '—') + '</td></tr>';
+          }).join('') +
+        '</tbody></table>'
+      : '';
+
+    var html =
+      '<div class="stats-summary-grid">' +
+        '<div class="stats-chip"><div class="k">Испытуемых</div><div class="v">' + allTesters.length + ' / 10</div></div>' +
+        '<div class="stats-chip"><div class="k">Средний SUS</div><div class="v">' + (surveys.susAvg != null ? surveys.susAvg : '—') + '</div></div>' +
+        '<div class="stats-chip"><div class="k">Контроль Δ|п.3−п.11|</div><div class="v">' + (surveys.twinDiffAvg != null ? surveys.twinDiffAvg : '—') + '</div></div>' +
+        '<div class="stats-chip"><div class="k">Средний NPS</div><div class="v">' + (surveys.npsAvg != null ? surveys.npsAvg : '—') + '</div></div>' +
+        '<div class="stats-chip"><div class="k">Средний CES</div><div class="v">' + (surveys.cesAvg != null ? surveys.cesAvg : '—') + '</div></div>' +
+      '</div>' +
+      '<div style="overflow:auto;margin-bottom:16px;border:1px solid #e2e8f0;border-radius:8px;">' +
+        '<table class="data log-table"><thead><tr><th>Сценарий</th><th>n</th><th>GOMS, с</th><th>Среднее x̄, с</th><th>СКО s</th><th>t набл</th><th>t кр</th><th>Дов. интервал</th><th>SEQ ср.</th><th>Вывод</th></tr></thead><tbody>' + summaryRows + '</tbody></table>' +
+      '</div>' +
+      finalSurveysHtml +
+      '<div style="overflow:auto;margin-bottom:16px;border:1px solid #e2e8f0;border-radius:8px;">' +
+        '<table class="data log-table"><thead><tr>' + rawMatrixHeader + '</tr></thead><tbody>' + rawMatrixRows + '</tbody></table>' +
+      '</div>' +
+      '<div class="actions-row" style="margin-top:0;"><button class="btn small success" type="button" id="btnExportStatsCsv">Выгрузить статистику (CSV)</button></div>';
+
+    openCustomModal('Статистика сценариев (T1–T5) и анкет (SEQ / SUS / NPS / CES)', html, true);
+    document.getElementById('btnExportStatsCsv').addEventListener('click', function () {
+      var lines = [['Сценарий', 'n', 'GOMS_c', 'Среднее_c', 'СКО_s', 't_набл', 't_кр', 'ДИ_низ', 'ДИ_верх', 'SEQ_средний', 'Гипотеза_H0'].join(';')];
+      TASK_ORDER.forEach(function (t) {
+        var st = calcStats(byTask[t].map(function (x) { return x.sec; }), TASKS[t].goms);
+        var seqArr = surveys.seqByTask[t];
+        var seqMean = seqArr.length ? (seqArr.reduce(function (a, b) { return a + b; }, 0) / seqArr.length).toFixed(2).replace('.', ',') : '';
+        lines.push([t, st.n, st.goms.toFixed(2).replace('.', ','), st.mean != null ? st.mean.toFixed(2).replace('.', ',') : '', st.s != null ? st.s.toFixed(2).replace('.', ',') : '', st.tObs != null ? st.tObs.toFixed(3).replace('.', ',') : '', st.tCrit != null ? st.tCrit.toFixed(3).replace('.', ',') : '', st.ciLow != null ? st.ciLow.toFixed(2).replace('.', ',') : '', st.ciHigh != null ? st.ciHigh.toFixed(2).replace('.', ',') : '', seqMean, st.h0 === null ? '' : (st.h0 ? 'Принята' : 'Отвергнута')].join(';'));
+      });
+      downloadFile('lr8_scenarios_stats.csv', '\uFEFF' + lines.join('\n'), 'text/csv;charset=utf-8');
+    });
+  }
+
+  document.getElementById('btnTriggerLongTask').addEventListener('click', triggerArtificialLongTask);
+  document.getElementById('btnOpenMetricsReport').addEventListener('click', showMetricsModal);
+  document.getElementById('btnRunScrollTest').addEventListener('click', function () {
+    toast('Запуск скролл-теста (1.4 с)...');
+    runScrollBenchmark().then(function (res) { toast('Скролл завершён: ' + res.fps + ' FPS, Scroll jank = ' + res.jankPct + '%'); });
+  });
+  document.getElementById('btnSimulateLayoutShift').addEventListener('click', function () {
+    var slot = document.getElementById('dynamicAlertSlot');
+    if (slot.innerHTML) { slot.innerHTML = ''; toast('Динамический баннер скрыт'); }
+    else {
+      slot.innerHTML = '<div style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:14px 18px;border-radius:10px;margin-bottom:16px;font-weight:600;">Внимание: плановая телеметрия переключена на резервный канал связи (тест CLS).</div>';
+      setTimeout(function () { toast('Текущий CLS = ' + uiMetrics.cls); }, 80);
+    }
+  });
+  document.getElementById('btnRunFullAudit').addEventListener('click', function () {
+    if (!state.loggedIn) {
+      state.role = 'engineer'; state.loggedIn = true;
+      document.getElementById('appHeader').style.display = 'flex';
+      document.getElementById('mainNav').style.display = 'block';
+      applyRole(); showScreen('F1', { silent: true });
+    }
+    toast('Выполняется полный цикл измерений (Группы 1, 2, 3)...');
+    runScrollBenchmark().then(showMetricsModal);
+  });
+
+  initPerformanceObservers();
+  attachInputLatencyProbes();
+  populateTelemetryScroll();
+  initGestureArena();
+  resetData();
+  applyRole();
+  resetAllTimers();
+  updateTaskStrip();
+  sampleMemory();
+  setTimeout(runResourceAudit, 400);
+  showScreen('F0', { silent: true });
+})();
+</script>
+</body>
+</html>
